@@ -41,6 +41,8 @@ reviewer cannot dismiss it as "small dataset, weak result".
 on the actual machine: 7 GiB total RAM, integrated graphics only (`/dev/dri/renderD128`, no
 CUDA), 85 GB free disk.
 
+*(Amended by D16: this describes the laptop only. The desktop has an AMD GPU.)*
+
 Consequences: one subject's raw data is ~45 MB float64 (599.8 s × 500 Hz × 19 ch), so
 features are extracted **per subject and the raw object is dropped** — peak memory stays
 in the tens of MB. Anything requiring a GPU baseline (PTB-XL's deep arms) is out of scope
@@ -176,6 +178,44 @@ Expected cost if resumed: ~4 min download (measured 9.4 MB/s), ~7 min feature ex
 item that actually makes this laptop feel weak. If it is too slow, the cheap fix is to
 drop `loso` to `StratifiedGroupKFold(n_splits=10)` first and run full LOSO once at the end.
 
+## D16 — Two machines: this laptop (CPU-only) and a desktop with an AMD GPU
+
+**Recorded, consequences deliberately deferred.** The hardware envelope in D3 describes the
+laptop. The user's desktop has an AMD GPU, so "no GPU anywhere" was wrong.
+
+What it does **not** change: the primary result. 190 features, ~30k epochs, linear model —
+CPU is adequate, and a GPU would only make a weak model finish sooner. D7 stands: a complex
+model would confound the split measurement that is the whole point.
+
+What it **does** change:
+
+- **D1's deferral reason for PTB-XL weakens.** PTB-XL was set aside partly because its
+  headline baselines (resnet1d_wang, inception1d) want GPU hours. On the desktop that arm
+  becomes viable, and PTB-XL's patient-overlap leak is the same finding with 21,799 records
+  instead of 88 subjects — far more statistical room.
+- **A raw-signal arm becomes feasible** (EEGNet or similar on the 500 Hz epochs). Still
+  optional and still not the headline.
+- Nothing about *feasibility* is settled by owning the card. **UNVERIFIED:** GPU model, VRAM,
+  gfx target, driver stack. AMD support is a per-chip question, not a vendor question —
+  recent ROCm builds cover a whitelist of CDNA/RDNA chips, and consumer RDNA2 usually needs
+  `HSA_OVERRIDE_GFX_VERSION=10.3.0` to run at all. PyTorch ships Linux ROCm wheels; the
+  Vulkan route is not a serious option for this work.
+
+Check on the desktop before planning anything around it:
+
+```bash
+rocminfo | grep -E "Name:|gfx" | head -20   # chip + gfx target
+rocminfo | grep -i "vram\|memory"          # VRAM
+pip index versions torch 2>/dev/null | head  # is a rocm build available for this distro
+```
+
+**Decision:** keep the CPU linear baseline as the primary and reproducible path. If GPU work
+happens, it is a second arm with its own row in `outputs/`, never a replacement — and the
+comparison must be naive-vs-honest splits on *both* machines before any number is quoted.
+
+Moving the project to the desktop needs no porting work: Python + a 2.1 GB download, so
+`git clone` plus `src/run_all.sh` is the whole migration.
+
 ---
 
 ## Open items
@@ -190,5 +230,7 @@ drop `loso` to `StratifiedGroupKFold(n_splits=10)` first and run full LOSO once 
    be revisited.
 4. **Dataset paper's 71–77%** is quoted second-hand from the `ReferencesAndLinks` entry, not
    read from *Data* 2023, 8(6):95. Read it before quoting.
-5. **FTD is underpowered** (23 subjects, one class of three). Any FTD-specific claim needs
+5. **Desktop GPU unverified** (D16) — model, VRAM and gfx target unknown; do not plan a GPU
+   arm until `rocminfo` has been run on that machine.
+6. **FTD is underpowered** (23 subjects, one class of three). Any FTD-specific claim needs
    the `--task ftd-cn` run plus intervals.
