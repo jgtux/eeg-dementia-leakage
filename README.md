@@ -13,7 +13,7 @@ ignore the fact that one patient contributes hundreds of epochs:
 | `group_5fold` | StratifiedGroupKFold, group = subject | 0.56 |
 | `loso` | LeaveOneGroupOut, group = subject | 0.44 |
 
-*(smoke test, 9 subjects — see [Results](#results) for the full run)*
+*(smoke test, 9 subjects — the full 88-subject run is pending, see [Status](#status))*
 
 That gap is the point. The dataset's own paper reports **71–77%** (AD vs CN) under a
 leave-one-subject-out protocol, while later deep models on the same 88 subjects report
@@ -95,8 +95,25 @@ Nine subjects is not a result — it is a pipeline check, and the wide interval 
 says so. The direction is what matters: an epoch-level split hands the model a
 subject-recognition task and it wins it outright.
 
-Full run (88 subjects, all three tasks) is produced by `src/run_all.sh`; outputs land in
-`outputs/protocols_{3class,ad-cn,ftd-cn}.{csv,json}`.
+Full 88 subjects is produced by `src/run_all.sh`; outputs land in
+`outputs/protocols_{3class,ad-cn,ftd-cn}.{csv,json}`. **Not yet run on the full set** — see
+Status.
+
+## Status
+
+**Pending: the full-set numbers.** The run was stopped partway on 2026-12-10 (48 of 88
+subjects downloaded, features and protocols not run on the full set) because the machine
+is 8 GB / CPU-only and the 88-fold LOSO is the expensive part. Everything committed here
+runs; the only numbers it contains are the 9-subject smoke results above, labelled as such.
+
+Resume with:
+
+```bash
+./src/run_all.sh   # skips the 48 subjects already on disk
+```
+
+`DECISIONS.md` records why each choice here was made, what was rejected, and which claims
+are still unverified.
 
 ## What this does not show
 
@@ -133,6 +150,7 @@ Hardware used: 8 GB RAM, CPU only, no CUDA. Peak memory is one subject's raw dat
 | `src/features.py` | epoching + Welch band power, one row per epoch, wide layout |
 | `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs |
 | `src/run_all.sh` | download → features → three tasks, end to end |
+| `DECISIONS.md` | decision log: what was chosen, rejected, and still unverified |
 | `outputs/` | protocol tables and JSON with feature names and per-protocol metrics |
 
 Data is CC0; the code here is MIT.
