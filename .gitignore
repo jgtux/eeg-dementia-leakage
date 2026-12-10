@@ -1,0 +1,7 @@
+# raw EEG is 2.1 GB and re-downloadable with one command (src/download.py)
+data/raw/
+data/features.csv
+.venv/
+__pycache__/
+*.pyc
+outputs/run.log

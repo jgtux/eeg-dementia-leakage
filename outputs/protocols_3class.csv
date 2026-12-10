@@ -1,0 +1,4 @@
+protocol,n_folds,n_folds_scorable,epoch_balanced_acc,epoch_auc_macro,epoch_balanced_acc_ci95,subject_balanced_acc,subject_accuracy,subject_balanced_acc_ci95,n_subjects,n_epochs
+naive_epoch,5,5,0.9642,0.9943,"[0.9602, 0.9687]",1.0,1.0,"[1.0, 1.0]",9,2985
+group_5fold,5,4,0.4426,0.6464,"[0.3185, 0.5359]",0.5556,0.5556,"[0.2222, 0.8889]",9,2985
+loso,9,0,0.4211,0.6332,"[None, None]",0.4444,0.4444,"[0.1111, 0.7778]",9,2985
