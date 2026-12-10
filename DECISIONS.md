@@ -214,7 +214,87 @@ happens, it is a second arm with its own row in `outputs/`, never a replacement 
 comparison must be naive-vs-honest splits on *both* machines before any number is quoted.
 
 Moving the project to the desktop needs no porting work: Python + a 2.1 GB download, so
-`git clone` plus `src/run_all.sh` is the whole migration.
+`git clone` plus `src/run_all.sh` is the whole migration (timed and made resumable in D17).
+
+---
+
+## D17 — The full run is a ~2 h CPU job; make it resumable instead of buying hardware
+
+Trigger: the user asked to run the project on the desktop (32 GB, RX 5700 8 GB) but is on the
+x260 laptop and cannot switch now. Measured on the laptop before changing anything:
+
+| step | measured | full 88 subjects |
+|---|---|---|
+| features, 3 subjects | 11.4 s (≈4 s/subject) | ~6 min |
+| one logistic fit, 2.4k rows | 3.2 s, 115–129 lbfgs iters | — |
+| one LOSO fold, 2.6k rows | 2.6 s | ~26 s/fold × 88 ≈ 38 min/task |
+| 9-subject smoke, 3 protocols | 52 s | — |
+
+Estimated ~40 min/task, ~2 h for the three tasks on this 4-core laptop, 20–30 min on a
+desktop with more cores (**ESTIMATE, unverified** — the full-set fit may need more
+iterations than the smoke run). Memory is flat: one subject's raw data (~45 MB) at a time.
+
+**Decision:** the run must survive being killed, and parallelism belongs where it costs
+nothing, not where it changes results.
+
+- `features.py`: one cached table per subject in `data/cache/<sub>.csv`, atomic write via
+  `.part` + rename, `--jobs N` processes. Verified: 3 subjects, `--jobs 2` produces a file
+  byte-identical to the serial run, and a second run reads the cache in 1.7 s.
+- `baseline.py`: writes `protocols_<task>.partial.json` after each protocol, so a kill
+  during LOSO keeps the cheap protocols. `--protocols` runs a single protocol.
+- `run_all.sh`: `JOBS`/`TASKS` env vars, BLAS pinned to 1 thread inside feature workers
+  (avoid oversubscription), full cores for the fits, and a task whose JSON is newer than
+  `features.csv` is skipped.
+
+**Rejected:** subsampling epochs to make LOSO faster (changes the quantity being measured);
+moving the model to torch/ROCm to use the RX 5700 (the model is the control, D7 — a faster
+weak model measures nothing new, and gfx1010 is outside ROCm's supported list); buying
+nothing, since the laptop already finishes.
+
+Consequence for the writeup: the "machine too weak" framing in D15 is retired. The blocker
+was wall-clock patience, not capability. Runbook: `RUNBOOK.md`.
+
+**Amended by D18 (same day):** the runtime estimate above was made before folds were
+parallelised and is now superseded. Measured: 51 subjects of features in 142 s (`--jobs 4`),
+51-subject LOSO in 195 s (`--jobs 4`). Full 88-subject run: ~7–8 min per task, ~20 min for
+three tasks, on this laptop. It is not an overnight job at all.
+
+---
+
+## D18 — Fold-parallel scoring, and a CI bug that only bites the full set
+
+Two changes made while preparing the desktop run; both were found by running at 51 subjects.
+
+**1. Folds are independent, so score them in parallel.** `baseline.py --jobs N` maps folds
+onto loky workers with `inner_max_num_threads=1` (a multithreaded lbfgs per fold would only
+contend). Measured, 51 subjects / 20,791 rows:
+
+| protocol | serial | `--jobs 4` | speedup |
+|---|---|---|---|
+| `naive_epoch` (5 fits) | 114 s | 19 s | 6.0× |
+| `loso` (51 fits × ~25 s) | ~21 min (extrapolated) | 195 s | ~6.5× |
+
+Rejected: loosening `tol` or subsampling epochs to buy speed — both change the number being
+measured, which is the one thing this project cannot trade away.
+
+**Determinism:** pooling order is preserved, so metrics agree to 4 decimals across thread
+counts; the difference shows up in the bootstrap's 4th decimal (e.g. `[0.8493, 0.8633]` vs
+`[0.8495, 0.8632]`) because BLAS summation order changes the last bits of a probability.
+Results are reproducible to ~1e-3, not bit-identical across thread counts. Say that, do not
+claim bit-reproducibility.
+
+**2. `subject_balanced_acc_ci95` was a bootstrap of the wrong statistic.** It resampled the
+pooled per-subject correctness — that is an interval for plain accuracy. With the balanced
+3-per-class smoke design accuracy and balanced accuracy coincide (0.4444 = 0.4444), so the
+bug was invisible there. At the 51 subjects downloaded at that point (36 AD / 3 FTD / 12 CN —
+not balanced at all) the report was `subject_balanced_acc 0.4907, ci95 [0.5882, 0.8431]` — an
+interval that excluded the estimate it was supposed to bracket. Now bootstrapped **within each class**, resampling
+subjects and averaging per-class recalls: `0.4907, ci95 [0.3889, 0.5926]`. The smoke table in
+`README.md` is unaffected numerically (balanced design), but any unequal-class run before
+this fix has a wrong CI, not a wrong point estimate.
+
+**3. Guard:** LOSO now refuses to run if any class has <2 subjects (that fold loses the class
+entirely and lbfgs raises mid-run), with a message pointing at the cheap protocols.
 
 ---
 

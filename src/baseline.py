@@ -31,10 +31,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
+from joblib.parallel import parallel_config
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score, roc_auc_score
 from sklearn.model_selection import LeaveOneGroupOut, StratifiedGroupKFold, StratifiedKFold
@@ -76,22 +79,63 @@ def _bootstrap_ci(values: np.ndarray, seed: int = 0) -> list[float]:
     return [round(float(np.percentile(boots, 2.5)), 4), round(float(np.percentile(boots, 97.5)), 4)]
 
 
+def _bootstrap_balanced_ci(correct: np.ndarray, y_sub: np.ndarray, seed: int = 0) -> list[float]:
+    """Percentile bootstrap for balanced accuracy, resampling WITHIN each class.
+
+    Resampling the pooled per-subject correctness (what the old code did) gives an
+    interval for plain accuracy, not for balanced accuracy: with 36 AD / 23 FTD /
+    29 CN the majority class dominates the resample, so the interval can sit
+    entirely above a balanced accuracy that is dominated by the worst class.
+    """
+    rng = np.random.default_rng(seed)
+    by_class = [np.flatnonzero(y_sub == c) for c in np.unique(y_sub)]
+    boots = np.empty(N_BOOT)
+    for b in range(N_BOOT):
+        boots[b] = np.mean([
+            correct[idx[rng.integers(0, len(idx), len(idx))]].mean() for idx in by_class
+        ])
+    return [round(float(np.percentile(boots, 2.5)), 4), round(float(np.percentile(boots, 97.5)), 4)]
+
+
+def _fit_fold(X: np.ndarray, y: np.ndarray, tr: np.ndarray, te: np.ndarray, classes: np.ndarray):
+    """Train on `tr`, predict `te`. Module-level so loky can pickle it."""
+    model = make_model().fit(X[tr], y[tr])
+    p = model.predict_proba(X[te])
+    aligned = np.zeros((len(te), len(classes)))
+    for j, c in enumerate(model.classes_):
+        aligned[:, np.flatnonzero(classes == c)[0]] = p[:, j]
+    # Single-subject folds have a single label: balanced acc there is a coin flip.
+    acc = None
+    if len(np.unique(y[te])) > 1:
+        acc = balanced_accuracy_score(y[te], classes[np.argmax(aligned, axis=1)])
+    return te, aligned, acc
+
+
 def run_protocol(
-    name: str, df: pd.DataFrame, X: np.ndarray, y: np.ndarray, groups: np.ndarray, splitter
+    name: str, df: pd.DataFrame, X: np.ndarray, y: np.ndarray, groups: np.ndarray, splitter,
+    fold_jobs: int = 1,
 ) -> dict:
     classes = np.unique(y)
     oof = np.full((len(y), len(classes)), np.nan)
     fold_acc: list[float] = []
+    t0 = time.time()
 
-    for tr, te in splitter.split(X, y, groups):
-        model = make_model().fit(X[tr], y[tr])
-        p = model.predict_proba(X[te])
-        aligned = np.zeros((len(te), len(classes)))
-        for j, c in enumerate(model.classes_):
-            aligned[:, np.flatnonzero(classes == c)[0]] = p[:, j]
+    splits = list(splitter.split(X, y, groups))
+    if fold_jobs > 1 and len(splits) > 1:
+        # Folds are independent, so this changes nothing about the result — only
+        # wall time. One BLAS thread per worker: n_jobs processes already fill
+        # the cores, and a multithreaded lbfgs per fold would only fight itself.
+        with parallel_config(backend="loky", inner_max_num_threads=1):
+            outputs = Parallel(n_jobs=min(fold_jobs, len(splits)))(
+                delayed(_fit_fold)(X, y, tr, te, classes) for tr, te in splits
+            )
+    else:
+        outputs = [_fit_fold(X, y, tr, te, classes) for tr, te in splits]
+
+    for te, aligned, acc in outputs:
         oof[te] = aligned
-        if len(np.unique(y[te])) > 1:  # single-subject folds have no meaningful acc
-            fold_acc.append(balanced_accuracy_score(y[te], classes[np.argmax(aligned, axis=1)]))
+        if acc is not None:
+            fold_acc.append(acc)
 
     scored = ~np.isnan(oof).any(axis=1)
     y_s, oof_s, g_s = y[scored], oof[scored], groups[scored]
@@ -101,24 +145,26 @@ def run_protocol(
     per_sub = pd.DataFrame(oof_s, columns=classes).groupby(g_s, sort=True).mean()
     true_sub = pd.Series(y_s, index=g_s).groupby(level=0, sort=True).first()
     pred_sub = per_sub.idxmax(axis=1)
-    correct = (pred_sub.values == true_sub.loc[pred_sub.index].values).astype(float)
+    y_sub = true_sub.loc[pred_sub.index].values
+    correct = (pred_sub.values == y_sub).astype(float)
 
     # Per-subject balanced accuracy: average of per-class recall over subjects.
     recalls = [
-        correct[true_sub.loc[pred_sub.index].values == c].mean() for c in classes
-        if (true_sub.loc[pred_sub.index].values == c).any()
+        correct[y_sub == c].mean() for c in classes if (y_sub == c).any()
     ]
 
     return {
         "protocol": name,
         "n_folds": int(splitter.get_n_splits(groups=groups)),
+        "seconds": round(time.time() - t0, 1),
         "n_folds_scorable": len(fold_acc),
         "epoch_balanced_acc": round(float(balanced_accuracy_score(y_s, pred_epoch)), 4),
         "epoch_auc_macro": round(_auc(y_s, oof_s, classes), 4),
         "epoch_balanced_acc_ci95": _bootstrap_ci(np.array(fold_acc)) if len(fold_acc) > 1 else [None, None],
         "subject_balanced_acc": round(float(np.mean(recalls)), 4),
         "subject_accuracy": round(float(correct.mean()), 4),
-        "subject_balanced_acc_ci95": _bootstrap_ci(correct),
+        "subject_accuracy_ci95": _bootstrap_ci(correct),
+        "subject_balanced_acc_ci95": _bootstrap_balanced_ci(correct, y_sub),
         "n_subjects": int(len(correct)),
         "n_epochs": int(scored.sum()),
     }
@@ -129,6 +175,10 @@ def main() -> int:
     ap.add_argument("--task", choices=["3class", "ad-cn", "ftd-cn"], default="3class")
     ap.add_argument("--features", default=str(FEATURES))
     ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--protocols", default="naive_epoch,group_5fold,loso",
+                    help="comma-separated subset; loso is the slow one")
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="parallel folds (default 1); results are identical either way")
     args = ap.parse_args()
 
     df = pd.read_csv(args.features)
@@ -146,16 +196,42 @@ def main() -> int:
     print(f"task={args.task}  rows={len(df):,}  subjects={df['subject'].nunique()}  features={len(cols)}")
     print(df.groupby("label")["subject"].nunique().to_string(), "\n")
 
+    # LOSO trains on every subject but one: a class with a single subject
+    # disappears from that fold's training set and lbfgs raises mid-run.
+    if any(p.strip() == "loso" for p in args.protocols.split(",")):
+        per_class = df.groupby("label")["subject"].nunique()
+        thin = per_class[per_class < 2]
+        if len(thin):
+            raise SystemExit(
+                f"task {args.task}: classes with <2 subjects cannot be scored under LOSO: "
+                f"{thin.to_dict()} — use --protocols naive_epoch,group_5fold"
+            )
+
     splitters = {
         "naive_epoch": StratifiedKFold(n_splits=5, shuffle=True, random_state=0),
         "group_5fold": StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=0),
         "loso": LeaveOneGroupOut(),
     }
-    results = [run_protocol(n, df, X, y, groups, sp) for n, sp in splitters.items()]
+    wanted = [p.strip() for p in args.protocols.split(",") if p.strip()]
+    unknown = [p for p in wanted if p not in splitters]
+    if unknown:
+        raise SystemExit(f"unknown protocol(s) {unknown}; choose from {list(splitters)}")
 
-    table = pd.DataFrame(results)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    results = []
+    for n in wanted:
+        t0 = time.time()
+        res = run_protocol(n, df, X, y, groups, splitters[n], fold_jobs=args.jobs)
+        results.append(res)
+        print(f"  {n}: {time.time() - t0:.0f}s\n", flush=True)
+        # Written after every protocol: a kill during the 40-minute LOSO keeps
+        # the cheap protocols' results instead of losing the whole run.
+        (out / f"protocols_{args.task}.partial.json").write_text(
+            json.dumps({"task": args.task, "n_features": len(cols), "results": results}, indent=2)
+        )
+
+    table = pd.DataFrame(results)
     table.to_csv(out / f"protocols_{args.task}.csv", index=False)
     (out / f"protocols_{args.task}.json").write_text(
         json.dumps(
@@ -166,20 +242,21 @@ def main() -> int:
     )
 
     show = table[[
-        "protocol", "n_folds", "epoch_balanced_acc", "epoch_auc_macro",
+        "protocol", "n_folds", "seconds", "epoch_balanced_acc", "epoch_auc_macro",
         "subject_balanced_acc", "subject_balanced_acc_ci95", "n_subjects",
     ]]
     print(show.to_string(index=False))
 
     t = table.set_index("protocol")
-    print(
-        f"\nleak (naive_epoch minus loso, subject-level balanced acc): "
-        f"{t.loc['naive_epoch', 'subject_balanced_acc'] - t.loc['loso', 'subject_balanced_acc']:+.3f}"
-    )
-    print(
-        f"leak (naive_epoch minus loso, epoch-level balanced acc):   "
-        f"{t.loc['naive_epoch', 'epoch_balanced_acc'] - t.loc['loso', 'epoch_balanced_acc']:+.3f}"
-    )
+    if {"naive_epoch", "loso"} <= set(t.index):
+        print(
+            f"\nleak (naive_epoch minus loso, subject-level balanced acc): "
+            f"{t.loc['naive_epoch', 'subject_balanced_acc'] - t.loc['loso', 'subject_balanced_acc']:+.3f}"
+        )
+        print(
+            f"leak (naive_epoch minus loso, epoch-level balanced acc):   "
+            f"{t.loc['naive_epoch', 'epoch_balanced_acc'] - t.loc['loso', 'epoch_balanced_acc']:+.3f}"
+        )
     print(f"wrote {out / f'protocols_{args.task}.csv'}")
     return 0
 

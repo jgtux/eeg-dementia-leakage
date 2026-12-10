@@ -79,7 +79,8 @@ the same aggregation a deployment would have to use.
 ## Results
 
 Smoke run, 9 subjects (3 per class), 2,985 epochs, 190 features.
-Command: `python src/baseline.py --task 3class`.
+Command: `python src/baseline.py --task 3class`. Serial run: `--jobs 4` reproduces these
+to the fourth decimal only (BLAS summation order; `DECISIONS.md` D18).
 
 ```
    protocol  n_folds  epoch_balanced_acc  epoch_auc_macro  subject_balanced_acc subject_balanced_acc_ci95  n_subjects
@@ -109,8 +110,15 @@ runs; the only numbers it contains are the 9-subject smoke results above, labell
 Resume with:
 
 ```bash
-./src/run_all.sh   # skips the 48 subjects already on disk
+./src/run_all.sh   # skips downloaded subjects, cached features, and finished tasks
 ```
+
+Measured while preparing the desktop run (4-core laptop): 51 subjects of features in 142 s,
+51-subject LOSO in 195 s with `--jobs 4`, so the full run extrapolates to **~7–8 min per task,
+~20 min for all three**. The pipeline needs no GPU and ~45 MB of RAM at a time. Making the
+run resumable turned up a CI bug that only appears with unequal class sizes (`DECISIONS.md`
+D18): `subject_balanced_acc_ci95` now bootstraps within class. See [`RUNBOOK.md`](RUNBOOK.md)
+for the desktop procedure. No number here is a result until `n_subjects` is 88.
 
 `DECISIONS.md` records why each choice here was made, what was rejected, and which claims
 are still unverified.
@@ -147,9 +155,10 @@ Hardware used: 8 GB RAM, CPU only, no CUDA. Peak memory is one subject's raw dat
 | path | what it is |
 |---|---|
 | `src/download.py` | snapshot-URL fetcher; records why the GitHub mirror does not work |
-| `src/features.py` | epoching + Welch band power, one row per epoch, wide layout |
-| `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs |
-| `src/run_all.sh` | download → features → three tasks, end to end |
+| `src/features.py` | epoching + Welch band power, one row per epoch, wide layout, per-subject cache |
+| `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs, parallel folds, per-protocol checkpoint |
+| `src/run_all.sh` | download → features → three tasks, end to end, resumable |
+| `RUNBOOK.md` | how to finish the full run elsewhere: setup, transfer, knobs, checks |
 | `DECISIONS.md` | decision log: what was chosen, rejected, and still unverified |
 | `outputs/` | protocol tables and JSON with feature names and per-protocol metrics |
 

@@ -16,15 +16,26 @@ Consequences that shape this pipeline:
 Epoching follows the dataset paper: 4 s windows, 50% overlap. One row = one
 epoch. Labels live at the SUBJECT level (that is the whole point of the project).
 
+Caching
+-------
+One feature table per subject is written to `data/cache/<sub>.csv` and reused on
+later runs. An 88-subject run interrupted at subject 80 therefore loses nothing,
+and the raw data is never re-read for subjects already cached. `--force`
+recomputes everything; deleting data/cache is always safe.
+
 Usage
     python src/features.py                  # all downloaded subjects
+    python src/features.py --jobs 8         # desktop: parallel, one process per core
     python src/features.py --limit 4        # smoke test
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import mne
@@ -33,6 +44,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
+DEFAULT_CACHE = ROOT / "data" / "cache"
 
 EPOCH_S = 4.0
 OVERLAP_S = 2.0
@@ -107,10 +119,38 @@ def subject_features(path: Path) -> pd.DataFrame:
     return df
 
 
+def cached_path(sub: str, cache_dir: Path) -> Path:
+    return cache_dir / f"{sub}.csv"
+
+
+def load_or_extract(path_str: str, force: bool, cache_dir: str) -> tuple[str, pd.DataFrame, bool]:
+    """Return (subject, features, was_cached).
+
+    The cache directory is passed explicitly: Python 3.14 starts worker processes
+    with forkserver, so module globals set in the parent are NOT inherited.
+    """
+    path = Path(path_str)
+    sub = path.parent.name
+    cache = Path(cache_dir)
+    cp = cached_path(sub, cache)
+    if cp.exists() and not force:
+        return sub, pd.read_csv(cp), True
+    df = subject_features(path)
+    cache.mkdir(parents=True, exist_ok=True)
+    tmp = cp.with_suffix(".csv.part")
+    df.to_csv(tmp, index=False)
+    tmp.replace(cp)  # a killed run never leaves a half-written cache file
+    return sub, df, False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="build epoch-level band-power features")
     ap.add_argument("--limit", type=int, default=None, help="only the first N subjects")
     ap.add_argument("--out", default=str(ROOT / "data" / "features.csv"))
+    ap.add_argument("--cache", default=str(DEFAULT_CACHE), help="per-subject cached feature tables")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
+                    help="worker processes (default: all cores)")
+    ap.add_argument("--force", action="store_true", help="ignore and rewrite the cache")
     args = ap.parse_args()
 
     labels = load_labels()
@@ -119,24 +159,44 @@ def main() -> int:
         raise SystemExit("no .set files — run `python src/download.py --all` first")
     if args.limit:
         paths = paths[: args.limit]
+    known = [p for p in paths if p.parent.name in labels.index]
+    for p in set(paths) - set(known):
+        print(f"skip {p.parent.name}: not in participants.tsv", file=sys.stderr)
 
+    t0 = time.time()
     frames = []
-    for i, path in enumerate(paths, 1):
-        sub = path.parent.name
-        if sub not in labels.index:
-            print(f"skip {sub}: not in participants.tsv", file=sys.stderr)
-            continue
-        df = subject_features(path)
+    if args.jobs > 1 and len(known) > 1:
+        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+            it = pool.map(load_or_extract, [str(p) for p in known], [args.force] * len(known),
+                          [args.cache] * len(known))
+            for i, (sub, df, was_cached) in enumerate(it, 1):
+                frames.append((sub, df))
+                tag = "cached" if was_cached else f"{len(df)} epochs"
+                print(f"[{i}/{len(known)}] {sub} {tag}  ({time.time() - t0:.0f}s)", flush=True)
+    else:
+        for i, p in enumerate(known, 1):
+            sub, df, was_cached = load_or_extract(str(p), args.force, args.cache)
+            frames.append((sub, df))
+            tag = "cached" if was_cached else f"{len(df)} epochs"
+            print(f"[{i}/{len(known)}] {sub} {tag}  ({time.time() - t0:.0f}s)", flush=True)
+
+    # Sorted by subject so the output file is byte-identical regardless of
+    # --jobs or cache state. Everything downstream assumes stable row order.
+    frames.sort(key=lambda kv: kv[0])
+    out_frames = []
+    for sub, df in frames:
+        df = df.copy()
         df.insert(0, "subject", sub)
         df["label"] = labels.at[sub, "label"]
-        frames.append(df)
-        print(f"[{i}/{len(paths)}] {sub} {len(df)} epochs x {n_ch_cols(df)} feature cols")
+        out_frames.append(df)
+    all_df = pd.concat(out_frames, ignore_index=True)
 
-    all_df = pd.concat(frames, ignore_index=True)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     all_df.to_csv(out, index=False)
-    print(f"\nwrote {out} — {len(all_df):,} rows, {all_df['subject'].nunique()} subjects, {out.stat().st_size / 1e6:.1f} MB")
+    print(f"\nwrote {out} — {len(all_df):,} rows, {all_df['subject'].nunique()} subjects, "
+          f"{n_ch_cols(all_df)} features, {out.stat().st_size / 1e6:.1f} MB, "
+          f"{time.time() - t0:.0f}s")
     print(all_df["label"].value_counts().to_string())
     return 0
 

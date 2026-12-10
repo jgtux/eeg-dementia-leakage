@@ -5,3 +5,4 @@ data/features.csv
 __pycache__/
 *.pyc
 outputs/run.log
+data/cache/
