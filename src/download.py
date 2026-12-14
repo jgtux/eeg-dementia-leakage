@@ -10,8 +10,8 @@ The retrievable route is OpenNeuro's snapshot file endpoint, used below:
 
     https://openneuro.org/crn/datasets/ds004504/snapshots/1.0.9/files/sub-001:eeg:sub-001_task-eyesclosed_eeg.set
 
-Each subject is a single ~24 MB .set (data stored inline; there is no .fdt
-sidecar, which 404s). 88 subjects => ~2.1 GB total.
+Each subject is a single `.set` (data stored inline; there is no .fdt sidecar, which
+404s). Measured at 88/88: mean 32.2 MB, range 12.3-51.7 MB, ~2.83 GB total.
 
 Usage
     python src/download.py --subjects 1 2 3        # smoke test

@@ -55,9 +55,12 @@ def feature_cols(df: pd.DataFrame) -> list[str]:
 
 
 def make_model():
+    # C is left at its default (1.0). Spelling it out explicitly is equivalent but
+    # triggers a FutureWarning on scikit-learn 1.10, where C is deprecated in favour
+    # of alpha (alpha = 1/C). The default keeps this file runnable on 1.4 through 1.10.
     return make_pipeline(
         StandardScaler(),
-        LogisticRegression(max_iter=2000, class_weight="balanced", C=1.0),
+        LogisticRegression(max_iter=2000, class_weight="balanced"),
     )
 
 
@@ -114,7 +117,13 @@ def _fit_fold(X: np.ndarray, y: np.ndarray, tr: np.ndarray, te: np.ndarray, clas
 def run_protocol(
     name: str, df: pd.DataFrame, X: np.ndarray, y: np.ndarray, groups: np.ndarray, splitter,
     fold_jobs: int = 1,
-) -> dict:
+) -> tuple[dict, pd.DataFrame]:
+    """Score one split protocol.
+
+    Returns the aggregate metrics dict (what the JSON holds) and a per-subject table
+    (what `outputs/subject_scores_<task>.csv` holds), one row per subject, so the
+    aggregate and the figure drawn from it cannot be computed from different runs.
+    """
     classes = np.unique(y)
     oof = np.full((len(y), len(classes)), np.nan)
     fold_acc: list[float] = []
@@ -153,6 +162,21 @@ def run_protocol(
         correct[y_sub == c].mean() for c in classes if (y_sub == c).any()
     ]
 
+    # One row per subject: the pooled probability, its argmax, and how many epochs
+    # it was averaged over. Written to CSV beside the aggregate JSON so a single
+    # subject's contribution (and the spread behind the point estimate) is
+    # inspectable without re-running anything. This is what the per-subject figure
+    # is drawn from — the aggregate table alone cannot support that plot.
+    n_epochs_sub = pd.Series(1, index=g_s).groupby(level=0, sort=True).sum()
+    subject_rows = pd.DataFrame(per_sub, columns=classes)
+    subject_rows.columns = [f"p_{c}" for c in classes]
+    subject_rows.insert(0, "subject", pred_sub.index.to_numpy())
+    subject_rows.insert(1, "label", y_sub)
+    subject_rows.insert(2, "pred", pred_sub.to_numpy())
+    subject_rows.insert(3, "n_epochs", n_epochs_sub.loc[pred_sub.index].to_numpy())
+    subject_rows.insert(4, "correct", correct.astype(bool))
+    subject_rows.insert(5, "protocol", name)
+
     return {
         "protocol": name,
         "n_folds": int(splitter.get_n_splits(groups=groups)),
@@ -167,7 +191,7 @@ def run_protocol(
         "subject_balanced_acc_ci95": _bootstrap_balanced_ci(correct, y_sub),
         "n_subjects": int(len(correct)),
         "n_epochs": int(scored.sum()),
-    }
+    }, subject_rows
 
 
 def main() -> int:
@@ -220,10 +244,12 @@ def main() -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     results = []
+    subject_tables = []
     for n in wanted:
         t0 = time.time()
-        res = run_protocol(n, df, X, y, groups, splitters[n], fold_jobs=args.jobs)
+        res, subj = run_protocol(n, df, X, y, groups, splitters[n], fold_jobs=args.jobs)
         results.append(res)
+        subject_tables.append(subj)
         print(f"  {n}: {time.time() - t0:.0f}s\n", flush=True)
         # Written after every protocol: a kill during the 40-minute LOSO keeps
         # the cheap protocols' results instead of losing the whole run.
@@ -233,6 +259,9 @@ def main() -> int:
 
     table = pd.DataFrame(results)
     table.to_csv(out / f"protocols_{args.task}.csv", index=False)
+    pd.concat(subject_tables, ignore_index=True).to_csv(
+        out / f"subject_scores_{args.task}.csv", index=False
+    )
     (out / f"protocols_{args.task}.json").write_text(
         json.dumps(
             {"task": args.task, "rows": int(len(df)), "n_features": len(cols),

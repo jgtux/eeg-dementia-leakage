@@ -27,12 +27,17 @@ the identical 88 subjects report far higher numbers. That disagreement is the pr
 
 ## D2 — Angle: measure the split leak, not chase the leaderboard
 
+> **Status: the angle survives, its justification does not. Revised by D20.** "The published
+> 96 % figures were produced *by* the leak" turned out to be wrong for the papers that can be
+> checked: they use leave-one-subject-out and report 71–83 %. What survives is the measurement
+> itself, and the fact that the leaky pipeline reproduces the ~95 % nobody publishes.
+
 Chosen: quantify how much reported accuracy is produced by splitting epochs while
 ignoring that one patient contributes hundreds of them.
 
 **Rejected:** training a better classifier. Reasons — (a) with n=88 a higher number is not
-evidence, (b) the published 96% figures were produced *by* the leak, so competing with
-them on their terms is unwinnable and uninformative. Framing it as a measurement means a
+evidence, (b) competing on the terms of the published numbers is uninformative when the
+honest baseline already ties them (D20). Framing it as a measurement means a
 reviewer cannot dismiss it as "small dataset, weak result".
 
 ## D3 — Hardware envelope is 8 GB RAM, CPU only
@@ -67,8 +72,10 @@ Working form, verified HTTP 200 + `Content-Type: application/x-matlab-data` +
 https://openneuro.org/crn/datasets/ds004504/snapshots/1.0.9/files/sub-001:eeg:sub-001_task-eyesclosed_eeg.set
 ```
 
-Each subject is **one 24 MB `.set`, data inline**. There is no `.fdt` sidecar — requesting
-one 404s. The brief's "~5 GB" estimate was ~2.4× too high.
+Each subject is **one `.set`, data inline**. There is no `.fdt` sidecar — requesting
+one 404s. The brief's "~5 GB" estimate was ~2.4× too high. Measured at 88/88 (D19): mean
+32.2 MB, range 12.3–51.7 MB, **2.83 GB total** — the "24 MB / 2.1 GB" figure used throughout
+this file was from the first 48 and understated it by a third.
 
 ## D5 — Epoching: 4 s windows, 50% overlap
 
@@ -160,6 +167,10 @@ each project keeps its own `.venv`.
 
 ## D15 — Full 88-subject run deferred (not abandoned)
 
+> **Status: superseded by D19 (2026-12-13).** The deferral was correct at the time and the
+> reasons were wrong: the run needed 20 minutes of CPU and no new hardware. What follows is
+> the record of the stop, kept because the reasoning error is the interesting part.
+
 Stopped on request — the machine was felt to be too weak for it. State at stop:
 
 - 48 of 88 subjects downloaded (1.7 GB of ~2.1 GB), nothing corrupted — `download.py` skips
@@ -179,6 +190,11 @@ item that actually makes this laptop feel weak. If it is too slow, the cheap fix
 drop `loso` to `StratifiedGroupKFold(n_splits=10)` first and run full LOSO once at the end.
 
 ## D16 — Two machines: this laptop (CPU-only) and a desktop with an AMD GPU
+
+> **Status: moot after D19.** The whole study is 20 minutes on CPU, so there is nothing for
+> the GPU to accelerate. The GPU question is answered by irrelevance, not by `rocminfo`. Kept
+> because the reasoning about what owning the card does and does not settle still applies to
+> the PTB-XL and raw-signal arms.
 
 **Recorded, consequences deliberately deferred.** The hardware envelope in D3 describes the
 laptop. The user's desktop has an AMD GPU, so "no GPU anywhere" was wrong.
@@ -298,19 +314,143 @@ entirely and lbfgs raises mid-run), with a message pointing at the cheap protoco
 
 ---
 
+## D19 — The full run: results, and one claim withdrawn
+
+Trigger: 24-core / 32 GB desktop available. 2.83 GB download, no GPU needed, **under 20
+minutes wall-clock** for all three tasks — against the ~2 h extrapolation in D17. That
+extrapolation was not wrong about the work, only about the machine. Everything in D17–D18
+(resumability, fold parallelism, the within-class CI fix) worked as designed; every CI below
+brackets its own point estimate, which is the check D18 exists to force.
+
+**Measured, 88 subjects, 35,166 epochs, 190 features, chance 0.333:**
+
+| protocol | epoch bal. acc | epoch AUC | subject bal. acc | 95 % CI |
+|---|---|---|---|---|
+| naive_epoch (leaky) | 0.7101 | 0.8735 | 0.9180 | [0.8545, 0.9700] |
+| group_5fold | 0.5276 | 0.6987 | 0.6315 | [0.5340, 0.7298] |
+| loso | 0.5267 | 0.7034 | 0.5733 | [0.4735, 0.6773] |
+
+AD-CN (65 subjects): leaky 0.9550, grouped 0.8338, LOSO **0.8305** [0.7337, 0.9172].
+FTD-CN (52 subjects): leaky 0.9655, grouped 0.7571, LOSO **0.7271** [0.5966, 0.8441].
+
+The headline survives: **+0.345** subject-level, **+0.183** epoch-level for the 3-class task.
+The interesting part is what the larger sample did to the *details*.
+
+**Withdrawn: "the leak looks like perfection."** At 51 subjects the pooled subject-level
+score for the leaky protocol read 1.000, and that number (with AUC 1.000 on the microarray
+side) was doing rhetorical work: *leakage shows up as suspicious perfection, not as a modest
+inflation*. At 88 subjects it reads **0.918** — no longer perfect, and no longer usable as
+the tell. What replaces it is better: the leak's size does not hinge on one misclassified
+subject, and it is not concentrated in one class.
+
+**New, and the strongest thing in the project: per-class recall (3-class, subject level).**
+
+| class | leaky | grouped | LOSO |
+|---|---|---|---|
+| AD (36) | 0.944 | 0.667 | 0.639 |
+| FTD (23) | 0.913 | 0.435 | **0.391** |
+| CN (29) | 0.897 | 0.793 | 0.690 |
+
+The leak lifts every class and lifts **FTD most** — the class the honest protocol cannot do
+(0.391: 14 of 23 FTD subjects wrong, mostly called AD). This kills the comfortable reading
+that "the honest protocol is just a weaker model": a genuinely weaker model would do worst
+where the honest one does worst, and instead the leaky protocol is *best* exactly there. The
+model is not detecting FTD; it is recognising the subject, and FTD subjects get recognised
+along with everyone else.
+
+**Also refuted, by a figure that had to be redrawn.** The first draft of
+`figures/fig-class-recall.png` plotted per-subject `p(true diagnosis)` and was titled "the
+leak is confidence, not just accuracy". The data refused the title: mean p(true) moves only
+0.48 → 0.61, and the two distributions overlap at every quantile. **The leak lives in the
+argmax, not in the margin.** The panel survived as the mechanism view; the title moved to the
+per-class recalls. Recorded because the rejected version was more satisfying to write.
+
+**Code changes in this session, all verified not to move a published digit:**
+
+- `baseline.py` now writes `outputs/subject_scores_<task>.csv` — one row per subject per
+  protocol with pooled probabilities, argmax, epoch count and correctness. The aggregate JSON
+  cannot support a per-subject figure; this can, and it makes one subject's contribution
+  inspectable without re-running anything.
+- `baseline.py` no longer spells out `C=1.0`, which is the scikit-learn default: identical
+  model, minus the `FutureWarning` that 1.10 emits for the deprecated `C`. All three tasks
+  were re-run afterwards and every point estimate matched to 4 decimals.
+- `src/figures.py` (new) draws both figures from files already on disk — no model re-fit.
+- `RUNBOOK.md` rewritten from "how to finish this" into "how it was finished and how to redo
+  it", including the wart that `protocols_<task>.partial.json` is written but never read.
+
+**Not verified, stated plainly:** the 88-subject numbers exist on one machine only.
+`--jobs 16` versus `--jobs 10` reproduced every point estimate, which supports D18's claim
+that fold parallelism does not touch results, but nothing here is evidence of cross-machine
+reproducibility — the earlier laptop run stopped at 51 subjects, so it is a different `n` and
+not a comparison.
+
+## D20 — Citation audit: the "literature is inflated" premise was wrong, and what replaced it
+
+Trigger: D19 produced real numbers, so the two literature figures this project leaned on
+became checkable. Both were checked. Both went against the project's framing.
+
+**Verified, primary source (full text read):** Miltiadous et al., *Data* 2023, 8(6):95,
+DOI 10.3390/data8060095, §3.3.2 and Tables 2–3. Validation is **LOSO** — "all the epochs of
+one subject are left out as the test set" — and the features are 4 s epochs with 50 % overlap,
+Welch PSD, **five relative band powers per epoch** (delta, theta, alpha, beta, gamma), i.e.
+nearly the same feature family as this repo, collapsed across channels instead of per channel.
+
+| task | LightGBM | SVM | kNN | MLP | Random Forest |
+|---|---|---|---|---|---|
+| AD-CN | 76.43 % | 73.14 % | 71.23 % | 73.12 % | **77.01 %** |
+| FTD-CN | 72.43 % | 70.14 % | 67.34 % | 73.12 % | 72.01 % |
+
+**Verified at abstract level (full text paywalled, not read):** Miltiadous et al., IEEE Access
+11 (2023) 71840–71858, DOI **10.1109/ACCESS.2023.3294618** — note this corrects the DOI in the
+earlier open item. Abstract: "DICE-net achieved an accuracy of **83.28 %** in the AD-CN problem
+using **Leave-One-Subject-Out** validation".
+
+**Not verified, and now withdrawn:** the "up to ~96 %" figure this repo used to open with.
+No source was found for a ~96 % number under a subject-respecting split on ds004504, and the
+one number in the range is instructive: **our leaky pipeline produces 95.4 % AD-CN and
+96.2 % FTD-CN**. A ~96 % claim on this dataset is exactly what an epoch-level split with a
+linear model on band powers returns.
+
+**What this changes.** D2's angle was "the literature is a validation artifact". On this
+dataset, at the papers we can check, that is false: both publish LOSO numbers. The angle has
+to be restated, and the README title with it (`…literature is a validation artifact?` →
+`…accuracy is the pipeline?`):
+
+> On ds004504 the published subject-respecting numbers are honest **and low** (71–77 %
+> classical, 83.28 % deep). A 190-feature logistic regression reproduces the deep model's
+> 83.28 % (83.08 %) without deep learning, and the same pipeline with epochs shuffled across
+> folds reports 95.4 %. So the inflation is not something to accuse the literature of — it is
+> something a competent person does to their own pipeline in one line, which is a better and
+> more useful finding, and it is the one the numbers support.
+
+Two honest losses to record: the project loses its "gotcha" framing, and it gains a real
+baseline result. What survives untouched is the 3-class measurement, where the leaky/honest
+gap (+0.345) has no published counterpart to compare to, and the FTD result (0.391 recall
+honest vs 0.913 leaky), which no paper in this group reports per class.
+
+Method note for the next audit: the DICE-net figure came from its abstract, quoted verbatim,
+not from tables. If a comparison table is ever published with that 83.28 % in it, read the
+tables first — abstracts round, and this one is doing so in a paper whose full text is behind
+a paywall.
+
 ## Open items
 
-1. **Full-set numbers** — blocked on D15. Nothing in the README should be promoted past
-   "smoke test" until this runs.
-2. **No figures yet.** Alpha/theta topographies and the per-subject probability
-   distribution are the two plots this project needs; neither exists.
-3. **The 96% citations are snippet-only.** Before any comparison table is published, open
-   Miltiadous et al., IEEE Access 2023 (DICE-net) and extract the real protocol — if their
-   96% comes from a subject-respecting split, this project's premise weakens and D2 has to
-   be revisited.
-4. **Dataset paper's 71–77%** is quoted second-hand from the `ReferencesAndLinks` entry, not
-   read from *Data* 2023, 8(6):95. Read it before quoting.
-5. **Desktop GPU unverified** (D16) — model, VRAM and gfx target unknown; do not plan a GPU
-   arm until `rocminfo` has been run on that machine.
-6. **FTD is underpowered** (23 subjects, one class of three). Any FTD-specific claim needs
-   the `--task ftd-cn` run plus intervals.
+1. ~~**Full-set numbers**~~ — **done, D19.** The README now quotes 88-subject results only.
+2. ~~**No figures yet**~~ — **done.** `src/figures.py` draws both: per-class recall with the
+   probability margin behind it (`figures/fig-class-recall.png`), and a descriptive AD−CN
+   topography (`figures/fig-topography.png`). The first draft of the recall figure was titled
+   "the leak is confidence" and the data refused it — see D19.
+3. ~~**The 96 % citations are snippet-only.**~~ — **resolved, D20, and the claim was wrong.**
+   The DICE-net paper reports **83.28 % AD-CN under leave-one-subject-out**, not 96 %, and the
+   dataset paper's own LOSO benchmark is 71.23–77.01 % (AD-CN). No source for a LOSO ~96 % was
+   found. The premise of this project narrows accordingly — see D20.
+4. ~~**Dataset paper's 71–77 %** is quoted second-hand~~ — **verified.** *Data* 2023, 8(6):95,
+   Tables 2 and 3, read from the full text: AD-CN LOSO 71.23–77.01 %, FTD-CN LOSO
+   67.34–73.12 %. The measured numbers here (83.08 % and 73.08 % plain accuracy, subject
+   level) sit at the top of and inside those ranges respectively.
+5. ~~**Desktop GPU unverified**~~ — moot, D19. Do not install ROCm for this project.
+6. **FTD is underpowered** (23 subjects, one class of three). The run now exists with
+   intervals: FTD-vs-CN LOSO subject-level 0.727 [0.597, 0.844], and in the 3-class task FTD
+   recall is 0.391 (14 of 23 wrong, mostly called AD). The interval is wide and the class is
+   small, but the direction is not ambiguous: FTD is the hard comparison, and it is what a
+   better feature set should be judged on.

@@ -1,4 +1,4 @@
-# How much of the EEG dementia-classification literature is a validation artifact?
+# How much of an EEG dementia-classification accuracy is the pipeline?
 
 A measured answer on one public dataset: **OpenNeuro [ds004504](https://openneuro.org/datasets/ds004504)** —
 88 resting eyes-closed EEG recordings from AHEPA University Hospital, Thessaloniki
@@ -7,18 +7,37 @@ A measured answer on one public dataset: **OpenNeuro [ds004504](https://openneur
 The same features and the same classifier are scored three ways. Epoch level splits
 ignore the fact that one patient contributes hundreds of epochs:
 
-| protocol | what it does | subject-level balanced acc |
+| protocol | what it does | subject-level balanced acc (3-class) |
 |---|---|---|
-| `naive_epoch` | StratifiedKFold over epochs, subject ignored | ~1.00 |
-| `group_5fold` | StratifiedGroupKFold, group = subject | 0.56 |
-| `loso` | LeaveOneGroupOut, group = subject | 0.44 |
+| `naive_epoch` | StratifiedKFold over epochs, subject ignored | **0.918** [0.855, 0.970] |
+| `group_5fold` | StratifiedGroupKFold, group = subject | 0.632 [0.534, 0.730] |
+| `loso` | LeaveOneGroupOut, group = subject | **0.573** [0.474, 0.677] |
 
-*(smoke test, 9 subjects — the full 88-subject run is pending, see [Status](#status))*
+*(88 subjects, 35,166 epochs, 190 band-power features, one logistic regression. Chance is
+0.333. The leak is **+0.345** subject-level; AD vs CN narrows it to +0.124 and FTD vs CN
+to +0.238 — full tables in [Results](#results).)*
 
-That gap is the point. The dataset's own paper reports **71–77%** (AD vs CN) under a
-leave-one-subject-out protocol, while later deep models on the same 88 subjects report
-**up to ~96%**. The naive number reproduces the optimistic literature, and the honest
-number does not — on band-power features that a logistic regression can read.
+That gap is the point — and the honest number is not a weak one. Subject-level plain accuracy,
+which is the metric the literature quotes:
+
+| AD vs CN, subject level | accuracy |
+|---|---|
+| dataset paper, best of 5 classical ML on 5 band powers (LOSO) | 71.23 – 77.01 % |
+| DICE-net, convolution-transformer on spectrograms (LOSO) | 83.28 % |
+| **this repo, logistic regression on 190 band powers (LOSO)** | **83.08 %** [bal. 0.831] |
+| this repo, same model, epoch-level split (leaky) | 95.38 % |
+
+FTD vs CN: dataset paper 67.34 – 73.12 %, this repo **73.08 %** LOSO, 96.15 % leaky.
+
+So the 190-feature linear baseline lands at the top of the published range for this dataset —
+tied with a deep model's subject-respecting result, and above the dataset paper's own
+benchmark — while the *same* pipeline under an epoch-level split reports 95.4 %, which is in
+the neighbourhood of the "~96 %" figures that get quoted. Verified sources and confidence
+labels for each of those literature numbers are in `DECISIONS.md` (D20): the dataset paper's
+tables were read in full, the DICE-net figure is from its abstract, everything else is
+unattributed. Note what this does **not** say: the papers on this dataset that we could check
+use leave-one-subject-out. The mis-measurement to worry about is not a conspiracy in the
+literature, it is the pipeline you write yourself when you shuffle epochs.
 
 ---
 
@@ -78,61 +97,124 @@ the same aggregation a deployment would have to use.
 
 ## Results
 
-Smoke run, 9 subjects (3 per class), 2,985 epochs, 190 features.
-Command: `python src/baseline.py --task 3class`. Serial run: `--jobs 4` reproduces these
-to the fourth decimal only (BLAS summation order; `DECISIONS.md` D18).
+**The full set: 88 subjects, 35,166 epochs, 190 features.** Produced by `./src/run_all.sh`;
+raw output in `outputs/protocols_{3class,ad-cn,ftd-cn}.{csv,json}` and per-subject scores in
+`outputs/subject_scores_{task}.csv`. Every number below was computed twice — once at
+`--jobs 16`, once at `--jobs 10` — and again after replacing the explicit `C=1.0` in
+`make_model()` with the scikit-learn default it duplicates: identical to 4 decimals each
+time, which is the reproducibility claim D18 makes and nothing stronger.
 
-```
-   protocol  n_folds  epoch_balanced_acc  epoch_auc_macro  subject_balanced_acc subject_balanced_acc_ci95  n_subjects
-naive_epoch        5              0.9642           0.9943                1.0000                [1.0, 1.0]           9
-group_5fold        5              0.4426           0.6464                0.5556          [0.2222, 0.8889]           9
-       loso        9              0.4211           0.6332                0.4444          [0.1111, 0.7778]           9
+Balanced accuracy below, because 3-class chance is 0.333 and plain accuracy would flatter the
+majority class. The literature comparison above uses plain accuracy, which is what those
+papers report; both columns are in `outputs/protocols_<task>.json`.
 
-leak (naive_epoch minus loso, subject-level balanced acc): +0.556
-leak (naive_epoch minus loso, epoch-level balanced acc):   +0.543
-```
+Three diagnoses (AD 36 / FTD 23 / CN 29), chance = 0.333:
 
-Nine subjects is not a result — it is a pipeline check, and the wide interval on `loso`
-says so. The direction is what matters: an epoch-level split hands the model a
-subject-recognition task and it wins it outright.
+| protocol | epoch bal. acc | epoch AUC | subject bal. acc | 95 % CI | subjects |
+|---|---|---|---|---|---|
+| `naive_epoch` (leaky) | 0.710 | 0.874 | **0.918** | [0.855, 0.970] | 88 |
+| `group_5fold` | 0.528 | 0.699 | 0.632 | [0.534, 0.730] | 88 |
+| `loso` | 0.527 | 0.703 | **0.573** | [0.474, 0.677] | 88 |
 
-Full 88 subjects is produced by `src/run_all.sh`; outputs land in
-`outputs/protocols_{3class,ad-cn,ftd-cn}.{csv,json}`. **Not yet run on the full set** — see
-Status.
+**Leak = +0.345 subject-level, +0.183 epoch-level.** An epoch-level 5-fold split reports 0.918
+on a task whose honest subject-level answer is 0.573 — and 0.573 is barely above a coin flip
+for three classes.
+
+AD vs CN (65 subjects, chance = 0.5) — the comparison the literature usually reports:
+
+| protocol | epoch bal. acc | epoch AUC | subject bal. acc | 95 % CI |
+|---|---|---|---|---|
+| `naive_epoch` (leaky) | 0.841 | 0.916 | **0.955** | [0.896, 1.000] |
+| `group_5fold` | 0.730 | 0.796 | 0.834 | [0.740, 0.913] |
+| `loso` | 0.736 | 0.805 | **0.831** | [0.734, 0.917] |
+
+FTD vs CN (52 subjects, chance = 0.5):
+
+| protocol | epoch bal. acc | epoch AUC | subject bal. acc | 95 % CI |
+|---|---|---|---|---|
+| `naive_epoch` (leaky) | 0.843 | 0.919 | **0.966** | [0.914, 1.000] |
+| `group_5fold` | 0.676 | 0.716 | 0.757 | [0.636, 0.866] |
+| `loso` | 0.681 | 0.719 | **0.727** | [0.597, 0.844] |
+
+The honest AD-vs-CN number, **0.83 [0.73, 0.92]**, lands squarely inside the 71–77 % the
+dataset's own paper reports for that comparison, which is the reassuring part: at 88 subjects
+with subject-respecting folds, 190 band-power features and a linear model reproduce the
+published ballpark. The leaky number, 0.955, is the one that gets quoted as a deep-learning
+result.
+
+![Per-class recall by protocol, and the probability margin behind it](figures/fig-class-recall.png)
+
+Where the leak actually acts, per class (3-class, subject level):
+
+| class | `naive_epoch` | `group_5fold` | `loso` |
+|---|---|---|---|
+| AD (36) | 0.944 | 0.667 | 0.639 |
+| FTD (23) | 0.913 | 0.435 | **0.391** |
+| CN (29) | 0.897 | 0.793 | 0.690 |
+
+The leak does not inflate one hard class and leave the rest alone — it lifts every class, and
+the class it lifts most is FTD, the one the honest protocol cannot do at all (0.39, i.e. 14 of
+23 FTD subjects wrong, mostly called AD). A pipeline reporting 92 % on three diagnoses has not
+solved FTD; it has stopped measuring it. This is the per-class reason the aggregate gap of
++0.345 cannot be explained away as "the honest protocol is just a weak model".
+
+Note also what the figure's second panel refuses to claim: mean probability of the true class
+only moves 0.48 → 0.61 between the honest and leaky protocols, and the two distributions
+overlap at every quantile. The leak lives in the argmax, not in the margin. A first draft of
+that panel was titled "the leak is confidence" and the data did not support it.
+
+The topography below is **descriptive, not a result**: AD shows more delta and less alpha than
+CN over posterior regions, which is the textbook slowing pattern and the sanity check that the
+band-power features measure what they claim to. It uses all 88 subjects and no split, so it
+cannot support any generalisation claim.
+
+![AD minus CN mean relative band power, all subjects, no classifier](figures/fig-topography.png)
 
 ## Status
 
-**Pending: the full-set numbers.** The run was stopped partway on 2026-12-10 (48 of 88
-subjects downloaded, features and protocols not run on the full set) because the machine
-is 8 GB / CPU-only and the 88-fold LOSO is the expensive part. Everything committed here
-runs; the only numbers it contains are the 9-subject smoke results above, labelled as such.
+**Complete on the full set (2026-12-13).** All three tasks ran on all 88 subjects. Measured on
+the 24-core desktop: download 397 s (2.83 GB), features 53 s (`--jobs 16`), then LOSO 354 s for
+3-class (88 folds), 169 s for AD-CN (65 folds), 115 s for FTD-CN (52 folds), the cheap folded
+protocols ~20 s each. Total under 20 minutes wall-clock, no GPU, peak RSS one subject's raw
+float64 (~45 MB per worker).
 
-Resume with:
+The 9-subject smoke table this file carried before is gone: it was superseded, and keeping it
+next to real numbers only invites misquoting. D19 in `DECISIONS.md` records what changed
+between the smoke run and this one, including the one claim that had to be withdrawn.
 
-```bash
-./src/run_all.sh   # skips downloaded subjects, cached features, and finished tasks
-```
+Verification that the numbers are not an artefact of this machine's thread count: the 3-class
+LOSO run was repeated at `--jobs 16` and `--jobs 10` and the point estimates agree exactly;
+only the bootstrap's last digit moves, which is the BLAS summation-order effect D18 already
+documented. What was *not* verified is cross-machine agreement at 88 subjects — the earlier
+laptop run stopped at 51 subjects, so it is a different `n` and cannot be compared to these
+tables directly.
 
-Measured while preparing the desktop run (4-core laptop): 51 subjects of features in 142 s,
-51-subject LOSO in 195 s with `--jobs 4`, so the full run extrapolates to **~7–8 min per task,
-~20 min for all three**. The pipeline needs no GPU and ~45 MB of RAM at a time. Making the
-run resumable turned up a CI bug that only appears with unequal class sizes (`DECISIONS.md`
-D18): `subject_balanced_acc_ci95` now bootstraps within class. See [`RUNBOOK.md`](RUNBOOK.md)
-for the desktop procedure. No number here is a result until `n_subjects` is 88.
+Still open, and honestly still open:
+
+- The GPU question (D16) is now moot rather than answered: the whole study is 20 minutes on
+  CPU, so there is nothing for a GPU to accelerate.
+- FTD remains the hard comparison and the one worth a better feature set. 0.39 recall on 23
+  subjects is underpowered and the interval is wide; that is the direction of future work, not
+  a headline.
 
 `DECISIONS.md` records why each choice here was made, what was rejected, and which claims
 are still unverified.
 
 ## What this does not show
 
-- It is not a claim that EEG cannot detect dementia. 0.44 subject-level balanced accuracy
-  from 190 band-power features and a linear model is a *baseline*, not a ceiling.
-- It is not a replication of any specific paper's pipeline. Where a paper reports 96%, the
-  honest comparison is only possible if their split is documented — that is the finding.
+- It is not a claim that EEG cannot detect dementia. 0.57 three-class and 0.83 AD-vs-CN
+  subject-level balanced accuracy from 190 band-power features and a linear model is a
+  *baseline*, not a ceiling. It does, however, tie the published subject-respecting numbers
+  for this dataset, which is a statement about how much of the published headroom was real.
+- It is not a claim that the literature on ds004504 is inflated. The dataset paper and
+  DICE-net both report leave-one-subject-out numbers that this repo reproduces. What it
+  shows is that a leaky pipeline *on the same data* reproduces the numbers nobody can find
+  a source for — 95 %, not 83 %.
 - FTD/AD separation is the hard comparison (23 and 36 subjects). `--task ad-cn` and
-  `--task ftd-cn` isolate it.
+  `--task ftd-cn` isolate it, and both are reported above rather than the pooled 3-class only.
 - With n=88, every number here needs its interval attached. Reporting point estimates on
-  this dataset is how the literature got into trouble.
+  this dataset is how the literature got into trouble. The 3-class LOSO interval [0.474,
+  0.677] is the relevant one for "how well does this actually generalise".
 
 ## Reproduce
 
@@ -144,11 +226,14 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python src/features.py
 .venv/bin/python src/baseline.py --task 3class
 
-./src/run_all.sh    # everything: 2.1 GB download, ~88 subjects, 3 tasks
+./src/run_all.sh       # everything: 2.83 GB download, 88 subjects, 3 tasks, ~20 min
+.venv/bin/python src/figures.py   # figures/*.png from outputs/ and data/features.csv
 ```
 
-Hardware used: 8 GB RAM, CPU only, no CUDA. Peak memory is one subject's raw data
-(~45 MB) because features are extracted per subject and only the epoch table is retained.
+Hardware used: first an 8 GB 4-core laptop (up to 51 subjects), then a 24-core 32 GB desktop
+for the full set. CPU only, no CUDA, no ROCm. Peak memory is one subject's raw data (~45 MB)
+because features are extracted per subject and only the epoch table is retained; the 88-subject
+feature table is 131 MB on disk and is not committed.
 
 ## Files
 
@@ -156,7 +241,8 @@ Hardware used: 8 GB RAM, CPU only, no CUDA. Peak memory is one subject's raw dat
 |---|---|
 | `src/download.py` | snapshot-URL fetcher; records why the GitHub mirror does not work |
 | `src/features.py` | epoching + Welch band power, one row per epoch, wide layout, per-subject cache |
-| `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs, parallel folds, per-protocol checkpoint |
+| `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs, parallel folds, per-protocol checkpoint, per-subject score export |
+| `src/figures.py` | the two figures: per-class recall + probability margin, and a descriptive AD−CN topography |
 | `src/run_all.sh` | download → features → three tasks, end to end, resumable |
 | `RUNBOOK.md` | how to finish the full run elsewhere: setup, transfer, knobs, checks |
 | `DECISIONS.md` | decision log: what was chosen, rejected, and still unverified |

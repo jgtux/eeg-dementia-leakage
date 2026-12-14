@@ -6,3 +6,4 @@ __pycache__/
 *.pyc
 outputs/run.log
 data/cache/
+outputs/*.partial.json

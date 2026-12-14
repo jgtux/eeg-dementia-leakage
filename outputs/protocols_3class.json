@@ -1,6 +1,6 @@
 {
   "task": "3class",
-  "rows": 2985,
+  "rows": 35166,
   "n_features": 190,
   "feature_names": [
     "rel_delta_Fp1",
@@ -198,59 +198,74 @@
     {
       "protocol": "naive_epoch",
       "n_folds": 5,
+      "seconds": 55.2,
       "n_folds_scorable": 5,
-      "epoch_balanced_acc": 0.9642,
-      "epoch_auc_macro": 0.9943,
+      "epoch_balanced_acc": 0.7101,
+      "epoch_auc_macro": 0.8735,
       "epoch_balanced_acc_ci95": [
-        0.9602,
-        0.9687
+        0.7053,
+        0.7148
       ],
-      "subject_balanced_acc": 1.0,
-      "subject_accuracy": 1.0,
+      "subject_balanced_acc": 0.918,
+      "subject_accuracy": 0.9205,
+      "subject_accuracy_ci95": [
+        0.8636,
+        0.9773
+      ],
       "subject_balanced_acc_ci95": [
-        1.0,
-        1.0
+        0.8545,
+        0.97
       ],
-      "n_subjects": 9,
-      "n_epochs": 2985
+      "n_subjects": 88,
+      "n_epochs": 35166
     },
     {
       "protocol": "group_5fold",
       "n_folds": 5,
-      "n_folds_scorable": 4,
-      "epoch_balanced_acc": 0.4426,
-      "epoch_auc_macro": 0.6464,
+      "seconds": 62.7,
+      "n_folds_scorable": 5,
+      "epoch_balanced_acc": 0.5276,
+      "epoch_auc_macro": 0.6987,
       "epoch_balanced_acc_ci95": [
-        0.3185,
-        0.5359
+        0.4825,
+        0.5909
       ],
-      "subject_balanced_acc": 0.5556,
-      "subject_accuracy": 0.5556,
+      "subject_balanced_acc": 0.6315,
+      "subject_accuracy": 0.6477,
+      "subject_accuracy_ci95": [
+        0.5455,
+        0.7386
+      ],
       "subject_balanced_acc_ci95": [
-        0.2222,
-        0.8889
+        0.534,
+        0.7298
       ],
-      "n_subjects": 9,
-      "n_epochs": 2985
+      "n_subjects": 88,
+      "n_epochs": 35166
     },
     {
       "protocol": "loso",
-      "n_folds": 9,
+      "n_folds": 88,
+      "seconds": 418.1,
       "n_folds_scorable": 0,
-      "epoch_balanced_acc": 0.4211,
-      "epoch_auc_macro": 0.6332,
+      "epoch_balanced_acc": 0.5267,
+      "epoch_auc_macro": 0.7034,
       "epoch_balanced_acc_ci95": [
         null,
         null
       ],
-      "subject_balanced_acc": 0.4444,
-      "subject_accuracy": 0.4444,
-      "subject_balanced_acc_ci95": [
-        0.1111,
-        0.7778
+      "subject_balanced_acc": 0.5733,
+      "subject_accuracy": 0.5909,
+      "subject_accuracy_ci95": [
+        0.4886,
+        0.6818
       ],
-      "n_subjects": 9,
-      "n_epochs": 2985
+      "subject_balanced_acc_ci95": [
+        0.4735,
+        0.6773
+      ],
+      "n_subjects": 88,
+      "n_epochs": 35166
     }
   ]
 }

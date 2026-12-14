@@ -1,0 +1,4 @@
+protocol,n_folds,seconds,n_folds_scorable,epoch_balanced_acc,epoch_auc_macro,epoch_balanced_acc_ci95,subject_balanced_acc,subject_accuracy,subject_accuracy_ci95,subject_balanced_acc_ci95,n_subjects,n_epochs
+naive_epoch,5,21.9,5,0.8409,0.9164,"[0.8371, 0.8449]",0.955,0.9538,"[0.8923, 1.0]","[0.8961, 1.0]",65,26823
+group_5fold,5,23.5,5,0.7303,0.7958,"[0.6754, 0.7851]",0.8338,0.8308,"[0.7385, 0.9231]","[0.7404, 0.9133]",65,26823
+loso,65,295.5,0,0.7364,0.8046,"[None, None]",0.8305,0.8308,"[0.7231, 0.9081]","[0.7337, 0.9172]",65,26823
