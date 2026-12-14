@@ -7,4 +7,5 @@ __pycache__/
 outputs/run.log
 data/cache/
 outputs/*.partial.json
+outputs/benchmark_cache/
 .ipynb_checkpoints/

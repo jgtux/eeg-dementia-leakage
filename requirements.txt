@@ -6,6 +6,12 @@ scikit-learn==1.10.0
 scipy==1.18.1
 matplotlib==3.11.2
 
+# Optional at import time, needed for the full src/benchmark.py matrix (D23). Installed here:
+# without xgboost the two xgb models are skipped with a message, and without statsmodels
+# McNemar falls back to scipy's exact binomial test, which is the same test.
+xgboost==3.4.1
+statsmodels==0.15.0
+
 # Notebook only (notebooks/eeg.ipynb, the narrative version). Not imported by src/.
 # jupyterlab 4.6.7 is what the committed outputs were executed with; nbclient is what
 # makes cell-by-cell checkpointed execution possible on a machine that likes to reset.
