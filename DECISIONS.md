@@ -517,6 +517,96 @@ re-run resumes at the first cell without outputs. It lives outside the repo (`~/
 is not part of the deliverable, but the lesson generalises: **long notebook executions on an
 unstable box need checkpointing per cell, not per notebook.**
 
+## D22 — Figures in the blog palette, two themes, no changed numbers
+
+Trigger: "make the charts look like the check-digit article charts, and make the code more
+legible". Both figures were drawn in stock matplotlib (a `Blues` colormap for the protocols,
+three unrelated hexes for the classes, all four spines, framed legends) and shared nothing with
+the rest of the writing.
+
+**Decision: one token table, two themes, taken from `fugu.cafe/css/style.css`.** The `light`
+values are the latte pair (`#f6eee2` surface, `#2a1e16` ink), `dark` the espresso pair
+(`#17110d`, `#eadccb`), with muted, grid and the accent hues copied as well. The same hexes the
+`checkdigit-vision` charts use, so these can be dropped into an article beside those without a
+second skin. Every colour now lives in `THEMES` at the top of `src/figures.py` and nowhere else:
+measured after the rewrite, 20 hex literals in the table and **0** below it, against 9 scattered
+inline colours before (`"white"`, `"0.25"`, `"0.85"`, `plt.cm.Blues(...)`).
+
+Three choices inside that:
+
+- **Panel (a) colours protocols, panel (b) colours classes**, so the two encodings must not share
+  hues. Protocols take blue, orange, aqua (honest gets the article's pipeline colour, leaky gets
+  the alarm colour); classes take purple, teal, olive from the syntax tokens.
+- **The topography map is blue → page surface → orange**, not `RdBu_r`. Zero becomes the page
+  colour, so the panel sits on the page instead of looking pasted onto it.
+- **SVG per theme, PNG only for light.** The blog embeds static SVG (its CSP allows no external
+  scripts or inline styles), while this README, the report and the notebooks embed PNG. `save()`
+  writes `*-light.svg`, `*-dark.svg` and the light `.png` in one pass.
+
+**What did not change: every number.** Both panels read the same files as before
+(`outputs/subject_scores_<task>.csv`, `data/features.csv`), aggregate subjects before differencing,
+keep the shared colour limit across the five bands, and keep the chance line in the legend rather
+than on the axes for the reason already recorded in the code. `src/figures.py` grew from 204 to
+279 lines, all of it comments, helpers and the token table.
+
+One cosmetic consequence worth stating so it is not misread: with `vmax` set by delta, the beta
+and gamma topography panels look flat. That is the honest scale for comparing bands side by side,
+not five stretched panels saying each band has an effect. The README says so next to the figure.
+
+Propagated to: the two `figures/*.png`, the four new SVGs, the copies in
+`../leakage-study-report/figures/fig-eeg-*.png`, and the single embedded PNG inside both study
+notebooks (replaced by hand, hash-checked, so no cell had to be re-executed).
+
+## D23 — Does a heavier model shrink the leak? Five configurations, same answer
+
+Trigger: compare single models and soft-voting blends under the same three splits, to test
+whether the +0.345 gap in D19 is a weakness of one estimator or a property of the split.
+`src/benchmark.py` runs `logreg` (the D7 estimator), a regularised random forest (300 trees,
+`max_depth=5`, `min_samples_leaf=20`), a regularised xgboost (80 rounds, `max_depth=2`,
+`reg_lambda=10`, `min_child_weight=50`), and two 50/50 probability blends of `logreg` with each
+tree model. Subject level, 88 subjects, chance 0.333, sorted by LOSO:
+
+| model | naive_epoch | group_5fold | loso | delta | loso FTD recall |
+|---|---|---|---|---|---|
+| `xgb_reg` | 0.7930 | 0.5250 | 0.6090 | +0.1840 | 0.4783 |
+| `ens_logreg_xgb` | 0.8943 | 0.5940 | 0.5985 | +0.2958 | 0.3913 |
+| `logreg` | 0.9180 | 0.6178 | 0.5733 | +0.3447 | 0.3913 |
+| `ens_logreg_rf` | 0.9035 | 0.6108 | 0.5633 | +0.3402 | 0.3478 |
+| `rf_reg` | 0.7618 | 0.5223 | 0.5536 | +0.2082 | 0.3043 |
+
+**The gap is not the model's.** Delta stays between +0.1840 and
++0.3447, and no configuration reaches 0.61 honestly. Model choice moves the
+leaky column 0.156 and the honest column 0.055, so under the leak the ranking is mostly a
+ranking of memorisation capacity. The two ensembles do not help: `ens_logreg_rf` is worse than
+both its parts, and McNemar on the 88 paired LOSO decisions against `logreg` gives p = 1.00 for
+the forest blend and p = 0.73 for the xgb blend. FTD remains the class nobody does, recall
+0.3043 to 0.4783 against 0.690 to 0.793 for CN.
+
+Two checks that the benchmark measures the same thing as `src/baseline.py`:
+
+- `logreg` LOSO subject balanced accuracy is **0.5733**, exactly the committed value in
+  `outputs/protocols_3class.json`. LOSO folds are deterministic and so is the solver, so it has
+  to be identical, and it is.
+- `group_5fold` is **0.6178** here against 0.6315 in D19, and the difference is expected: the
+  benchmark follows the requested spec with `StratifiedGroupKFold(n_splits=5)` and no shuffle,
+  while `baseline.py` passes `shuffle=True, random_state=0`. Same protocol family, different
+  partition.
+
+**Threading is the whole cost of this benchmark, and the naive setup is a trap.** Measured per
+fit on the full table with 24 cores: logistic regression 64 s at 24 BLAS threads and 16 s at
+one, random forest 4 s at 24 threads. So `logreg` wants folds in parallel with one thread each,
+and the tree models want their own threads with folds sequential. Trying it globally (8
+fold-workers, each holding 24 internal threads) oversubscribed the box and did not finish LOSO
+in 16 minutes. The default is now `--jobs 8` with that per-model choice, and LOSO runs in
+logreg 301 s, rf_reg 387 s, xgb_reg 100 s (base models, `loso_seconds` in the
+JSON). The earlier 40-minute attempt also showed that a run with no per-matrix checkpointing
+loses everything when the box reboots, so every `(model, protocol)` probability matrix is now
+cached as `.npy` in `outputs/benchmark_cache/` and `--force` recomputes.
+
+Dependencies: `xgboost==3.4.1` and `statsmodels==0.15.0` are now installed and pinned. Both stay
+optional at import time, so the script still runs without them (the two xgb models are skipped,
+and McNemar falls back to scipy's exact binomial test, which is the same test).
+
 ## Open items
 
 1. ~~**Full-set numbers**~~ — **done, D19.** The README now quotes 88-subject results only.
@@ -543,3 +633,7 @@ unstable box need checkpointing per cell, not per notebook.**
 7. **The null is 5 permutations, not 200** (D21). Enough to show the honest protocol is not
    finding structure in noise; not enough to quote a p-value. If this study is ever written up
    properly, that is one of the two things to spend compute on (the other being FTD features).
+
+8. **The benchmark covers the 3-class task only** (D23). The two binary comparisons still rest
+   on the single logistic regression. Adding `--task` to `src/benchmark.py` is the cheap fix if
+   the ensemble result ever needs to be quoted for AD-CN or FTD-CN.

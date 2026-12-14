@@ -183,6 +183,58 @@ cannot support any generalisation claim.
 
 ![AD minus CN mean relative band power, all subjects, no classifier](figures/fig-topography.png)
 
+Both figures ship as SVG in two themes beside their PNG, because they are drawn in the
+fugu.cafe palette and are meant to sit next to the checkdigit-vision charts without a second
+skin: `fig-class-recall-{light,dark}.svg` and `fig-topography-{light,dark}.svg`. Light is the
+"latte" surface, dark the "espresso" one, and the class and protocol hues come from the same
+stylesheet tokens the blog uses for syntax. The PNGs are the light theme at 160 dpi, kept
+because this README, the report and the notebooks embed them.
+
+One thing to know when reading the topography: all five panels share a single colour limit,
+set by delta, so beta and gamma look nearly flat. That is the honest scale for comparing bands,
+not five separately stretched panels.
+
+## Does a heavier model shrink the leak?
+
+`src/benchmark.py` runs five configurations over the same 190 features and the same three
+splits: the logistic regression above, a regularised random forest, regularised xgboost, and
+two soft-voting blends of out-of-fold probabilities. Subject level, 88 subjects, chance 0.333,
+sorted by LOSO:
+
+| model | naive_epoch | group_5fold | loso | delta | loso acc | AD | FTD | CN |
+|---|---|---|---|---|---|---|---|---|
+| `xgb_reg` | 0.793 | 0.525 | **0.609** | +0.184 | 0.614 | 0.556 | 0.478 | 0.793 |
+| `ens_logreg_xgb` | 0.894 | 0.594 | 0.599 | +0.296 | 0.614 | 0.611 | 0.391 | 0.793 |
+| `logreg` | 0.918 | 0.618 | 0.573 | +0.345 | 0.591 | 0.639 | 0.391 | 0.690 |
+| `ens_logreg_rf` | 0.903 | 0.611 | 0.563 | +0.340 | 0.580 | 0.583 | 0.348 | 0.759 |
+| `rf_reg` | 0.762 | 0.522 | 0.554 | +0.208 | 0.580 | 0.667 | 0.304 | 0.690 |
+
+Last three columns are LOSO recall per class. `delta` is `naive_epoch - loso`, the part of the
+leaky number that is the split.
+
+Three things it settles:
+
+- **Model choice moves the leaky number three times as far as the honest one.** The leaky
+  column spans 0.156 (0.793 to 0.918), the LOSO column spans **0.055** (0.554 to 0.609). Under
+  the leak, the ranking is mostly a ranking of memorisation capacity. Honestly it is a ranking
+  of noise.
+- **The gap never closes.** Delta stays between +0.184 and +0.345, and no configuration reaches
+  0.61 honestly. The regularised trees leak less because they memorise less, not because they
+  generalise better: their honest scores sit in the same band as the logistic regression.
+- **Nothing beats the linear baseline in a way you could quote.** `xgb_reg` tops the column at
+  0.609 against 0.573 for the single logistic regression, McNemar on the 88 paired LOSO
+  decisions gives p = 0.73, and the forest blend is worse than both of its parts at 0.563. The
+  `logreg` LOSO figure here, 0.573, is exactly the committed value in
+  `outputs/protocols_3class.json`, which is the check that the benchmark's encoding and
+  subject aggregation match `src/baseline.py`.
+
+FTD stays the hard class: LOSO recall 0.304 to 0.478, against 0.690 to 0.793 for CN.
+
+Output in `outputs/benchmark_3class.csv`, `.json` and `benchmark_subject_scores.csv`. LOSO is
+about 13 minutes on 24 cores for the three base models (logreg 301 s, forest 387 s, xgb 100 s),
+with one `.npy` per model and protocol cached in `outputs/benchmark_cache/` so an interrupted
+run resumes where it stopped.
+
 ## Status
 
 **Complete on the full set (2026-12-13).** All three tasks ran on all 88 subjects. Measured on
@@ -249,7 +301,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python src/baseline.py --task 3class
 
 ./src/run_all.sh       # everything: 2.83 GB download, 88 subjects, 3 tasks, ~20 min
-.venv/bin/python src/figures.py   # figures/*.png from outputs/ and data/features.csv
+.venv/bin/python src/figures.py   # figures/*.svg (light + dark) and *.png from outputs/
 ```
 
 Hardware used: first an 8 GB 4-core laptop (up to 51 subjects), then a 24-core 32 GB desktop
@@ -264,9 +316,14 @@ feature table is 131 MB on disk and is not committed.
 | `src/download.py` | snapshot-URL fetcher; records why the GitHub mirror does not work |
 | `src/features.py` | epoching + Welch band power, one row per epoch, wide layout, per-subject cache |
 | `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs, parallel folds, per-protocol checkpoint, per-subject score export |
-| `src/figures.py` | the two figures: per-class recall + probability margin, and a descriptive AD−CN topography |
+| `src/figures.py` | the two figures, drawn in the fugu.cafe palette: per-class recall plus the probability margin behind it, and a descriptive AD against CN topography. Writes SVG per theme and a light PNG |
+| `src/benchmark.py` | optional: single models (logreg, random forest, xgboost) against two soft-voting blends, under the three splits, with McNemar between the blends and the single logistic regression |
 | `src/run_all.sh` | download → features → three tasks, end to end, resumable |
 | `notebooks/eeg.ipynb` | **the narrative version**: executed, recomputes the cheap protocols live and asserts they match the JSON, replays LOSO, and adds the label-shuffle control |
+| `notebooks/eeg-simple.ipynb` | the same notebook with the prose rewritten plain and a new section 2 explaining the feature table (`head`, `describe`, what an epoch and a band are, the three layers of normalization). Code cells and outputs untouched |
+| `notebooks/eeg-simple.html` | that notebook rendered to a single file, no execution, figures inlined. Read it in a browser or print it to A4 |
+| `notebooks/eeg-simple.pt.ipynb` | a mesma versão em português (pt-BR): mesmos números, mesmas células de código |
+| `notebooks/eeg-simple.pt.html` | render estático da versão em português |
 | `RUNBOOK.md` | how the full run was done (and how to redo it): setup, timings, knobs, checks |
 | `DECISIONS.md` | decision log: what was chosen, rejected, and still unverified |
 | `outputs/` | protocol tables and JSON with feature names and per-protocol metrics, plus per-subject scores |
@@ -276,9 +333,17 @@ feature table is 131 MB on disk and is not committed.
 Open `notebooks/eeg.ipynb` (`.venv/bin/jupyter lab notebooks/eeg.ipynb`). It is checked in
 *already executed*, so it reads like a paper with runnable cells: every section explains a
 concept (balanced accuracy, pooled out-of-fold scoring, the permutation null) and then shows it
-on this data. Section 7 adds the control this repo was missing — a subject-level label shuffle,
-null mean **0.334** over 5 permutations versus **0.632** on real labels — and says plainly that 5
+on this data. Section 7 adds the control this repo was missing, a subject-level label shuffle,
+null mean **0.334** over 5 permutations versus **0.632** on real labels, and says plainly that 5
 shuffles is a sanity check, not a p-value.
+
+For reading rather than running, open `notebooks/eeg-simple.html`: same numbers, plainer prose,
+sections renumbered, and a new section 2 that shows the feature table itself (`df.head()`,
+`df.describe()`, one epoch's PSD, the FTD and AD group means, and the measured between-subject
+share of variance at 0.227). It is a static file, so it needs no kernel and no browser tooling.
+
+Versão em português: `notebooks/eeg-simple.pt.html` (ou o notebook, `eeg-simple.pt.ipynb`). Os
+números são idênticos aos da versão em inglês, inclusive no formato impresso pelo código.
 
 Runtime from scratch is ~4 minutes. Re-executing is not required to read it, and the notebook
 asserts its own numbers against `outputs/*.json`, so a drifted environment fails loudly instead

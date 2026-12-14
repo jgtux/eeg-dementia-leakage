@@ -91,7 +91,11 @@ def subject_features(path: Path) -> pd.DataFrame:
         verbose="ERROR",
     )
     freqs = psd.freqs
-    power = psd.get_data()  # (n_epochs, n_channels, n_freqs), uV^2/Hz
+    # MNE reads the .set in SI units (FIFF_UNIT_V), so these are V^2/Hz, not uV^2/Hz.
+    # It only shifts the log features by a constant, which standardization removes.
+    power = psd.get_data()  # (n_epochs, n_channels, n_freqs), V^2/Hz
+    # Mean PSD over all 177 analysed bins (1-45 Hz), not the integral. That choice is
+    # what makes rel_ a ratio of means below instead of a fraction of total power.
     total = power.mean(axis=2)  # mean over the analysed band, per channel
 
     masks = {}
@@ -109,8 +113,14 @@ def subject_features(path: Path) -> pd.DataFrame:
     for ch_i, ch in enumerate(epochs.ch_names):
         for band, m in masks.items():
             abs_p = power[:, ch_i, :][:, m].mean(axis=1)
-            # relative power: band / total analysed band. Scale-free, so it
-            # survives impedance differences between subjects.
+            # Band power over the spectrum-average power: mean over the band's bins
+            # divided by the mean over all bins. Scale-free, so impedance differences
+            # between subjects cancel. NOT a proportion: the bands have different bin
+            # counts (12 to 68 of the 177), so the five values sum to ~13.6, not to 1.
+            # The true proportion is this value times n_bins_in_band / 177.
+            # Nothing downstream depends on which convention is used: every protocol
+            # and every task consumes the same features, and the warp is a fixed
+            # positive factor per band and channel.
             cols[f"rel_{band}_{ch}"] = abs_p / total[:, ch_i]
             cols[f"log_{band}_{ch}"] = np.log10(abs_p + 1e-12)
 
