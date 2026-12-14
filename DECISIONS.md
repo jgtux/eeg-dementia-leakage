@@ -607,6 +607,53 @@ Dependencies: `xgboost==3.4.1` and `statsmodels==0.15.0` are now installed and p
 optional at import time, so the script still runs without them (the two xgb models are skipped,
 and McNemar falls back to scipy's exact binomial test, which is the same test).
 
+## D24 — A second representation: Riemannian tangent space, same ceiling
+
+Trigger: after D23 showed that changing the estimator does not move the honest number, test a
+different representation. The 190 band-power features are per channel and per band, so they
+discard the phase relation between channels; a covariance matrix keeps it.
+
+**Method** (`src/riemannian.py`):
+
+- one 19 x 19 OAS covariance per epoch, same 4 s / 2 s epoching as `features.py`, with the
+  epoch counts asserted against `data/features.csv` so a row cannot get the wrong label;
+  cached per subject in `data/cov/` (49 MB, gitignored, 52 s to build for 88 subjects);
+- `TangentSpace(metric="riemann")` fitted on the training rows of each fold only, flattened to
+  19 * 20 / 2 = 190 features, then the D7 classifier (`StandardScaler` and
+  `LogisticRegression(C=1, class_weight="balanced")`);
+- the reference mean is refitted per fold. Fitting the tangent space once on all epochs would
+  be an unsupervised leak: every test epoch would contribute to the point it is described
+  relative to.
+
+**Measured, 88 subjects, 35,166 epochs, subject level, chance 0.333:**
+
+| model | naive_epoch | group_5fold | loso | delta | loso AD | loso FTD | loso CN |
+|---|---|---|---|---|---|---|---|
+| `riemannian_ts` | 0.9577 | 0.6035 | 0.5975 | +0.3602 | 0.5556 | 0.4783 | 0.7586 |
+| band-power `logreg` (D19) | 0.9180 | 0.6315 | 0.5733 | +0.3447 | 0.6389 | 0.3913 | 0.6897 |
+
+LOSO interval for the tangent space: [0.4972, 0.6935] (within-class bootstrap,
+D18). McNemar on the 88 paired LOSO decisions against the band-power logistic regression: both
+correct 38, tangent space only 15, band power only 14, neither 21, **p = 1.0000**.
+
+Three readings:
+
+- **The ceiling holds across representations, not only across estimators.** 0.5975
+  against 0.5733, 15 decisions one way and 14 the other. Together with D23 this is now
+  a statement about the cohort and the feature budget, not about one pipeline.
+- **The leak is larger, not smaller.** 0.9577 leaky against
+  0.5975 honest, delta +0.3602, the biggest of anything measured here. Covariance carries
+  subject identity (impedance, electrode geometry, session) more strongly than band power does.
+  That leaky number is also the closest in this repo to the published 95 to 96 %.
+- **It buys FTD and pays in AD.** FTD recall 0.4783 against 0.3913, the best FTD figure in the
+  study, at the cost of AD 0.5556 against 0.6389. The confusion matrix has 9 AD called FTD
+  and 9 FTD called AD. The aggregate hides that trade completely, which is the argument of D19
+  restated at the level of a representation.
+
+**Cost.** Covariance cache 52 s; evaluation naive 22 s, group 21 s, LOSO
+283 s over 8 workers (one fold is 25 s: about 16 s for the logistic fit and 9 s for the Riemannian
+mean and tangent mapping). `pyriemann==0.12` added to the requirements.
+
 ## Open items
 
 1. ~~**Full-set numbers**~~ — **done, D19.** The README now quotes 88-subject results only.
@@ -637,3 +684,7 @@ and McNemar falls back to scipy's exact binomial test, which is the same test).
 8. **The benchmark covers the 3-class task only** (D23). The two binary comparisons still rest
    on the single logistic regression. Adding `--task` to `src/benchmark.py` is the cheap fix if
    the ensemble result ever needs to be quoted for AD-CN or FTD-CN.
+
+9. **Band-restricted covariances are untested** (D24). The broadband matrix is dominated by
+   delta power. Alpha (8-13 Hz) or delta covariances are the obvious next representation, and
+   the one place where the FTD trade might improve.

@@ -7913,7 +7913,8 @@ a regra deste repositório é que todo número seja conferível contra <code>out
 uma vez se eles faltarem, ou leia a seção 1 para ver o que contêm.</p>
 <p><strong>Ordem de leitura:</strong> 1 os dados, 2 o que uma linha contém, 3 época contra sujeito, 4 os três
 protocolos, 5 o resultado, 6 por classe, 7 os números publicados, 8 o controle de embaralhamento,
-9 o benchmark de modelos, 10 para onde ir agora.</p>
+9 o benchmark de modelos, 10 o espaço tangente
+riemanniano, 11 para onde ir agora.</p>
 </div>
 </div>
 </div>
@@ -9345,7 +9346,193 @@ isolada em 88 sujeitos, e nenhum deles é necessário para fazer o argumento.</p
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="10.-Para-onde-ir-agora">10. Para onde ir agora<a class="anchor-link" href="#10.-Para-onde-ir-agora">¶</a></h1><h2 id="Neste-reposit%C3%B3rio,-nesta-ordem">Neste repositório, nesta ordem<a class="anchor-link" href="#Neste-reposit%C3%B3rio,-nesta-ordem">¶</a></h2><ol>
+<h1 id="10.-Uma-representa%C3%A7%C3%A3o-diferente-ajuda?-Espa%C3%A7o-tangente-riemanniano">10. Uma representação diferente ajuda? Espaço tangente riemanniano<a class="anchor-link" href="#10.-Uma-representa%C3%A7%C3%A3o-diferente-ajuda?-Espa%C3%A7o-tangente-riemanniano">¶</a></h1><p>Os 190 atributos de potência de faixa são por canal e por faixa. Eles guardam quanta potência
+cada eletrodo tem em cada intervalo e descartam a relação de fase entre canais. Uma matriz de
+covariância guarda essa relação: cada época vira uma covariância de canal 19 x 19, essa matriz
+é mapeada no espaço tangente na média riemanniana das épocas de treino, e o vetor tangente é
+achatado em 19 * 20 / 2 = 190 números. A mesma contagem do conjunto de potência de faixa, a
+partir de uma representação sem relação com ela.</p>
+<p>O <code>src/riemannian.py</code> roda isso sob as mesmas três divisões, com a mesma pontuação. Dois
+detalhes carregam o experimento:</p>
+<ul>
+<li>a covariância é encolhida por OAS e calculada uma vez por época, depois guardada em
+<code>data/cov/</code>;</li>
+<li>o espaço tangente é ajustado apenas nas linhas de treino de cada fold. Ajustá-lo uma vez em
+todas as épocas seria um vazamento não supervisionado: cada época de teste contribuiria para
+o ponto em relação ao qual ela é descrita.</li>
+</ul>
+<p>A próxima célula relê os dois arquivos de saída. Não ajusta nada.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c-29">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [13]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+
+<span class="n">riem</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s2">"outputs"</span> <span class="o">/</span> <span class="s2">"riemannian_3class.json"</span><span class="p">))</span>
+<span class="n">base</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s2">"outputs"</span> <span class="o">/</span> <span class="s2">"protocols_3class.json"</span><span class="p">))</span>
+<span class="n">rts</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"protocol"</span><span class="p">]:</span> <span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">riem</span><span class="p">[</span><span class="s2">"results"</span><span class="p">]}</span>
+<span class="n">bp</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"protocol"</span><span class="p">]:</span> <span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">base</span><span class="p">[</span><span class="s2">"results"</span><span class="p">]}</span>
+
+<span class="c1"># band-power recall per class is not in the protocol JSON</span>
+<span class="n">sc</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s2">"outputs"</span> <span class="o">/</span> <span class="s2">"subject_scores_3class.csv"</span><span class="p">)</span>
+<span class="n">sc</span> <span class="o">=</span> <span class="n">sc</span><span class="p">[</span><span class="n">sc</span><span class="p">[</span><span class="s2">"protocol"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"loso"</span><span class="p">]</span>
+<span class="n">classes</span> <span class="o">=</span> <span class="n">riem</span><span class="p">[</span><span class="s2">"classes"</span><span class="p">]</span>
+<span class="n">bp_rec</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="p">:</span> <span class="n">sc</span><span class="p">[</span><span class="n">sc</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="o">==</span> <span class="n">c</span><span class="p">][</span><span class="s2">"correct"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">classes</span><span class="p">}</span>
+<span class="n">rts_rec</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="p">:</span> <span class="n">rts</span><span class="p">[</span><span class="s2">"loso"</span><span class="p">][</span><span class="sa">f</span><span class="s2">"recall_</span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">classes</span><span class="p">}</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">rec</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"riemannian"</span><span class="p">,</span> <span class="n">rts</span><span class="p">,</span> <span class="n">rts_rec</span><span class="p">),</span>
+                     <span class="p">(</span><span class="s2">"band-power"</span><span class="p">,</span> <span class="n">bp</span><span class="p">,</span> <span class="n">bp_rec</span><span class="p">)):</span>
+    <span class="n">row</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"model"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"naive_epoch"</span><span class="p">,</span> <span class="s2">"group_5fold"</span><span class="p">,</span> <span class="s2">"loso"</span><span class="p">):</span>
+        <span class="n">row</span><span class="p">[</span><span class="n">p</span><span class="p">]</span> <span class="o">=</span> <span class="n">d</span><span class="p">[</span><span class="n">p</span><span class="p">][</span><span class="s2">"subject_balanced_acc"</span><span class="p">]</span>
+    <span class="n">row</span><span class="p">[</span><span class="s2">"delta"</span><span class="p">]</span> <span class="o">=</span> <span class="n">row</span><span class="p">[</span><span class="s2">"naive_epoch"</span><span class="p">]</span> <span class="o">-</span> <span class="n">row</span><span class="p">[</span><span class="s2">"loso"</span><span class="p">]</span>
+    <span class="n">row</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="sa">f</span><span class="s2">"loso_</span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2">"</span><span class="p">:</span> <span class="n">rec</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">classes</span><span class="p">})</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+<span class="n">table</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"model"</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+
+<span class="n">k</span> <span class="o">=</span> <span class="n">riem</span><span class="p">[</span><span class="s2">"n_channels"</span><span class="p">]</span>
+<span class="n">dim</span><span class="p">,</span> <span class="n">chance</span> <span class="o">=</span> <span class="n">k</span> <span class="o">*</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">classes</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">riem</span><span class="p">[</span><span class="s1">'n_epochs'</span><span class="p">]</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> epochs, </span><span class="si">{</span><span class="n">riem</span><span class="p">[</span><span class="s1">'n_subjects'</span><span class="p">]</span><span class="si">}</span><span class="s2"> subjects, "</span>
+      <span class="sa">f</span><span class="s2">"tangent dim </span><span class="si">{</span><span class="n">dim</span><span class="si">}</span><span class="s2">, chance </span><span class="si">{</span><span class="n">chance</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">table</span><span class="p">[[</span><span class="s2">"naive_epoch"</span><span class="p">,</span> <span class="s2">"group_5fold"</span><span class="p">,</span> <span class="s2">"loso"</span><span class="p">,</span> <span class="s2">"delta"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_string</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">per-class recall under loso"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">table</span><span class="p">[[</span><span class="s2">"loso_AD"</span><span class="p">,</span> <span class="s2">"loso_FTD"</span><span class="p">,</span> <span class="s2">"loso_CN"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_string</span><span class="p">())</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>35,166 epochs, 88 subjects, tangent dim 190, chance 0.333
+
+            naive_epoch  group_5fold    loso   delta
+model                                               
+riemannian       0.9577       0.6035  0.5975  0.3602
+band-power       0.9180       0.6315  0.5733  0.3447
+
+per-class recall under loso
+            loso_AD  loso_FTD  loso_CN
+model                                 
+riemannian   0.5556    0.4783   0.7586
+band-power   0.6389    0.3913   0.6897
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c-30">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="Como-ler-essa-tabela">Como ler essa tabela<a class="anchor-link" href="#Como-ler-essa-tabela">¶</a></h2><ol>
+<li><strong>O teto honesto não se move.</strong> 0.5975 contra 0.5733, diferença de
+0.0242, e nas 88 decisões pareadas 15 vão para um lado e 14 para o outro. A faixa de
+0.55 a 0.61 agora vale entre representações, não só entre estimadores.</li>
+<li><strong>O vazamento fica maior, não menor.</strong> 0.9577 com vazamento contra 0.5975
+honesto, delta 0.3602, o maior de todo o estudo. Uma matriz de covariância carrega
+a identidade do sujeito (impedância, geometria dos eletrodos, a sessão) com mais força que a
+potência de faixa. Esse 0.9577 é também o número mais perto dos 95 a 96 %
+publicados.</li>
+<li><strong>Ela compra FTD e paga em AD.</strong> Recall de FTD 0.4783 contra 0.3913, o melhor
+de FTD do estudo, ao custo de AD 0.5556 contra 0.6389. CN vai de 0.7586
+contra 0.6897. A acurácia balanceada agregada esconde essa troca por completo.</li>
+</ol>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c-31">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [14]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">binomtest</span>
+
+<span class="n">rts_s</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s2">"outputs"</span> <span class="o">/</span> <span class="s2">"riemannian_subject_scores.csv"</span><span class="p">)</span>
+<span class="n">rts_s</span> <span class="o">=</span> <span class="n">rts_s</span><span class="p">[</span><span class="n">rts_s</span><span class="p">[</span><span class="s2">"protocol"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"loso"</span><span class="p">]</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"subject"</span><span class="p">)</span>
+<span class="n">bp_s</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s2">"outputs"</span> <span class="o">/</span> <span class="s2">"subject_scores_3class.csv"</span><span class="p">)</span>
+<span class="n">bp_s</span> <span class="o">=</span> <span class="n">bp_s</span><span class="p">[</span><span class="n">bp_s</span><span class="p">[</span><span class="s2">"protocol"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"loso"</span><span class="p">]</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"subject"</span><span class="p">)</span>
+<span class="n">a</span> <span class="o">=</span> <span class="n">rts_s</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"subject"</span><span class="p">)[</span><span class="s2">"correct"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">bool</span><span class="p">)</span>
+<span class="n">b</span> <span class="o">=</span> <span class="n">bp_s</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"subject"</span><span class="p">)[</span><span class="s2">"correct"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">bool</span><span class="p">)</span>
+
+<span class="n">only_rts</span><span class="p">,</span> <span class="n">only_bp</span> <span class="o">=</span> <span class="nb">int</span><span class="p">((</span><span class="n">a</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">b</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()),</span> <span class="nb">int</span><span class="p">((</span><span class="o">~</span><span class="n">a</span> <span class="o">&amp;</span> <span class="n">b</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+<span class="n">p</span> <span class="o">=</span> <span class="n">binomtest</span><span class="p">(</span><span class="n">only_rts</span><span class="p">,</span> <span class="n">only_rts</span> <span class="o">+</span> <span class="n">only_bp</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">pvalue</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"McNemar, 88 paired loso decisions"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  both </span><span class="si">{</span><span class="nb">int</span><span class="p">((</span><span class="n">a</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">b</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span><span class="si">}</span><span class="s2"> | RTS only </span><span class="si">{</span><span class="n">only_rts</span><span class="si">}</span><span class="s2"> | "</span>
+      <span class="sa">f</span><span class="s2">"band-power only </span><span class="si">{</span><span class="n">only_bp</span><span class="si">}</span><span class="s2"> | neither </span><span class="si">{</span><span class="nb">int</span><span class="p">((</span><span class="o">~</span><span class="n">a</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="o">~</span><span class="n">b</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  p = </span><span class="si">{</span><span class="n">p</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">names</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">enumerate</span><span class="p">(</span><span class="n">classes</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"RTS subject-level confusion under loso"</span><span class="p">)</span>
+<span class="n">cm</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">crosstab</span><span class="p">(</span><span class="n">rts_s</span><span class="p">[</span><span class="s2">"y"</span><span class="p">]</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">names</span><span class="p">),</span> <span class="n">rts_s</span><span class="p">[</span><span class="s2">"pred"</span><span class="p">]</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">cm</span><span class="o">.</span><span class="n">to_string</span><span class="p">())</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>McNemar, 88 paired loso decisions
+  both 38 | RTS only 15 | band-power only 14 | neither 21
+  p = 1.0000
+
+RTS subject-level confusion under loso
+pred  AD  CN  FTD
+y                
+AD    20   7    9
+CN     5  22    2
+FTD    9   3   11
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c-32">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>A célula acima acrescenta o teste pareado e a matriz de confusão, em que 9 AD são chamados de
+FTD e 9 FTD são chamados de AD. O que ela não resolve é se uma covariância restrita a uma faixa
+(alpha sozinho, ou delta) compraria mais recall de FTD: a matriz de banda larga é dominada pela
+potência de delta, e esse é o próximo experimento óbvio.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c-33">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h1 id="11.-Para-onde-ir-agora">11. Para onde ir agora<a class="anchor-link" href="#11.-Para-onde-ir-agora">¶</a></h1><h2 id="Neste-reposit%C3%B3rio,-nesta-ordem">Neste repositório, nesta ordem<a class="anchor-link" href="#Neste-reposit%C3%B3rio,-nesta-ordem">¶</a></h2><ol>
 <li><code>README.md</code>, o resultado na ordem em que o leitor quer: números primeiro, método depois.</li>
 <li><code>DECISIONS.md</code>, D2 (o ângulo), D8 a D11 (métricas e agregação), D18 (o bug do intervalo de
 confiança), depois <strong>D19</strong> (a execução completa e a afirmação retirada) e <strong>D20</strong> (a auditoria de
@@ -9404,12 +9591,12 @@ antes de citar qualquer número deste notebook.</p>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c-29">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c-34">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [13]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [15]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">platform</span>

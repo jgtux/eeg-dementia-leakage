@@ -235,6 +235,37 @@ about 13 minutes on 24 cores for the three base models (logreg 301 s, forest 387
 with one `.npy` per model and protocol cached in `outputs/benchmark_cache/` so an interrupted
 run resumes where it stopped.
 
+## Does a different representation help? Riemannian tangent space
+
+The 190 band-power features are per channel and per band: they keep how much power each
+electrode has in each range and throw away the phase relation between channels. A covariance
+matrix keeps it. `src/riemannian.py` turns every epoch into a 19 x 19 OAS covariance, maps it
+to the tangent space at the Riemannian mean of the training epochs, and flattens the tangent
+vector to 19 * 20 / 2 = 190 numbers, the same count from an unrelated representation. The
+tangent space is refitted on the training rows of each fold, so no test epoch contributes to
+the point it is described relative to.
+
+| model | naive_epoch | group_5fold | loso | delta | loso AD | loso FTD | loso CN |
+|---|---|---|---|---|---|---|---|
+| `riemannian_ts` | 0.958 | 0.604 | **0.598** | +0.360 | 0.556 | 0.478 | 0.759 |
+| band-power `logreg` | 0.918 | 0.632 | 0.573 | +0.345 | 0.639 | 0.391 | 0.690 |
+
+Three things:
+
+- **The honest ceiling holds across representations, not only across estimators.** 0.5975
+  [0.497, 0.694] against 0.5733; McNemar on the 88 paired LOSO decisions is 15 one way and 14
+  the other, p = 1.0000.
+- **The leak is bigger, not smaller.** 0.9577 leaky against 0.5975 honest, delta +0.3602, the
+  largest of anything tested. Subject identity (impedance, electrode geometry, the session)
+  lives in the covariance more strongly than in band power. That 0.9577 is also the closest
+  number here to the published 95 to 96 %.
+- **It buys FTD and pays in AD.** FTD recall 0.3913 to 0.4783, the best FTD number in the
+  study, at the cost of AD 0.6389 to 0.5556. The confusion matrix has 9 AD called FTD and 9 FTD
+  called AD. Aggregate balanced accuracy hides that trade completely.
+
+Cost: 52 s for the covariance cache (88 subjects, 49 MB in `data/cov/`, gitignored) and about
+6 minutes for the three protocols (LOSO 283 s over 8 workers).
+
 ## Status
 
 **Complete on the full set (2026-12-13).** All three tasks ran on all 88 subjects. Measured on
@@ -302,6 +333,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 
 ./src/run_all.sh       # everything: 2.83 GB download, 88 subjects, 3 tasks, ~20 min
 .venv/bin/python src/figures.py   # figures/*.svg (light + dark) and *.png from outputs/
+.venv/bin/python src/riemannian.py  # covariance cache, then the three splits (D24)
 ```
 
 Hardware used: first an 8 GB 4-core laptop (up to 51 subjects), then a 24-core 32 GB desktop
@@ -318,6 +350,7 @@ feature table is 131 MB on disk and is not committed.
 | `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs, parallel folds, per-protocol checkpoint, per-subject score export |
 | `src/figures.py` | the two figures, drawn in the fugu.cafe palette: per-class recall plus the probability margin behind it, and a descriptive AD against CN topography. Writes SVG per theme and a light PNG |
 | `src/benchmark.py` | optional: single models (logreg, random forest, xgboost) against two soft-voting blends, under the three splits, with McNemar between the blends and the single logistic regression |
+| `src/riemannian.py` | optional: Riemannian tangent space on 19-channel epoch covariances (OAS, tangent space refitted per fold), same three splits and scoring |
 | `src/run_all.sh` | download → features → three tasks, end to end, resumable |
 | `notebooks/eeg.ipynb` | **the narrative version**: executed, recomputes the cheap protocols live and asserts they match the JSON, replays LOSO, and adds the label-shuffle control |
 | `notebooks/eeg-simple.ipynb` | the same notebook with the prose rewritten plain and a new section 2 explaining the feature table (`head`, `describe`, what an epoch and a band are, the three layers of normalization). Code cells and outputs untouched |
