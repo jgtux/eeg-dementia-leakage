@@ -9,3 +9,4 @@ data/cache/
 outputs/*.partial.json
 outputs/benchmark_cache/
 .ipynb_checkpoints/
+data/cov/

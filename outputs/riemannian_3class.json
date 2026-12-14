@@ -1,0 +1,57 @@
+{
+  "task": "3class",
+  "representation": "riemannian tangent space, OAS covariance",
+  "classes": [
+    "AD",
+    "FTD",
+    "CN"
+  ],
+  "seed": 42,
+  "n_epochs": 35166,
+  "n_subjects": 88,
+  "n_channels": 19,
+  "results": [
+    {
+      "protocol": "naive_epoch",
+      "seconds": 22.3,
+      "subject_balanced_acc": 0.9577,
+      "subject_accuracy": 0.9545,
+      "subject_balanced_acc_ci95": [
+        0.9102,
+        0.9907
+      ],
+      "recall_AD": 0.9167,
+      "recall_FTD": 0.9565,
+      "recall_CN": 1.0,
+      "n_subjects": 88
+    },
+    {
+      "protocol": "group_5fold",
+      "seconds": 20.9,
+      "subject_balanced_acc": 0.6035,
+      "subject_accuracy": 0.6023,
+      "subject_balanced_acc_ci95": [
+        0.4985,
+        0.707
+      ],
+      "recall_AD": 0.5556,
+      "recall_FTD": 0.5652,
+      "recall_CN": 0.6897,
+      "n_subjects": 88
+    },
+    {
+      "protocol": "loso",
+      "seconds": 282.6,
+      "subject_balanced_acc": 0.5975,
+      "subject_accuracy": 0.6023,
+      "subject_balanced_acc_ci95": [
+        0.4972,
+        0.6935
+      ],
+      "recall_AD": 0.5556,
+      "recall_FTD": 0.4783,
+      "recall_CN": 0.7586,
+      "n_subjects": 88
+    }
+  ]
+}

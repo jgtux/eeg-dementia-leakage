@@ -1,0 +1,4 @@
+protocol,seconds,subject_balanced_acc,subject_accuracy,subject_balanced_acc_ci95,recall_AD,recall_FTD,recall_CN,n_subjects
+naive_epoch,22.3,0.9577,0.9545,"[0.9102, 0.9907]",0.9167,0.9565,1.0,88
+group_5fold,20.9,0.6035,0.6023,"[0.4985, 0.707]",0.5556,0.5652,0.6897,88
+loso,282.6,0.5975,0.6023,"[0.4972, 0.6935]",0.5556,0.4783,0.7586,88

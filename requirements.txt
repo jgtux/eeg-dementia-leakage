@@ -12,6 +12,9 @@ matplotlib==3.11.2
 xgboost==3.4.1
 statsmodels==0.15.0
 
+# Riemannian tangent space (src/riemannian.py, D24).
+pyriemann==0.12
+
 # Notebook only (notebooks/eeg.ipynb, the narrative version). Not imported by src/.
 # jupyterlab 4.6.7 is what the committed outputs were executed with; nbclient is what
 # makes cell-by-cell checkpointed execution possible on a machine that likes to reset.
