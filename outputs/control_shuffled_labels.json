@@ -1,0 +1,19 @@
+{
+  "task": "3class",
+  "protocol": "group_5fold",
+  "n_shuffles": 5,
+  "null_mean": 0.334,
+  "null_sd": 0.0721,
+  "null_min": 0.2628,
+  "null_max": 0.4358,
+  "real": 0.6315,
+  "chance": 0.3333,
+  "shuffles": [
+    0.2833,
+    0.2628,
+    0.3081,
+    0.4358,
+    0.3798
+  ],
+  "note": "subject-level label permutation; 5 shuffles is a sanity check, not a p-value"
+}

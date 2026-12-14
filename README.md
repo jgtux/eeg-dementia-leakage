@@ -191,6 +191,15 @@ the 24-core desktop: download 397 s (2.83 GB), features 53 s (`--jobs 16`), then
 protocols ~20 s each. Total under 20 minutes wall-clock, no GPU, peak RSS one subject's raw
 float64 (~45 MB per worker).
 
+One control that the full run made cheap and that the README should have carried from the
+start: **shuffling the diagnosis label across subjects** and re-running the honest protocol.
+Five permutations of `group_5fold` give a null of **0.334** (sd 0.072, range 0.263–0.436)
+against **0.632** on real labels — i.e. the honest protocol sits about four null standard
+deviations above chance, and the labels are doing the work. Five shuffles is a sanity check,
+not a p-value; `outputs/control_shuffled_labels.json` records exactly what was run, and
+`notebooks/eeg.ipynb` §7 reproduces it in 95 s. A full permutation test is what the sibling
+microarray repo does on its 43 samples, where it is affordable.
+
 The 9-subject smoke table this file carried before is gone: it was superseded, and keeping it
 next to real numbers only invites misquoting. D19 in `DECISIONS.md` records what changed
 between the smoke run and this one, including the one claim that had to be withdrawn.
@@ -257,8 +266,22 @@ feature table is 131 MB on disk and is not committed.
 | `src/baseline.py` | three split protocols, pooled OOF metrics, bootstrap CIs, parallel folds, per-protocol checkpoint, per-subject score export |
 | `src/figures.py` | the two figures: per-class recall + probability margin, and a descriptive AD−CN topography |
 | `src/run_all.sh` | download → features → three tasks, end to end, resumable |
-| `RUNBOOK.md` | how to finish the full run elsewhere: setup, transfer, knobs, checks |
+| `notebooks/eeg.ipynb` | **the narrative version**: executed, recomputes the cheap protocols live and asserts they match the JSON, replays LOSO, and adds the label-shuffle control |
+| `RUNBOOK.md` | how the full run was done (and how to redo it): setup, timings, knobs, checks |
 | `DECISIONS.md` | decision log: what was chosen, rejected, and still unverified |
-| `outputs/` | protocol tables and JSON with feature names and per-protocol metrics |
+| `outputs/` | protocol tables and JSON with feature names and per-protocol metrics, plus per-subject scores |
+
+## Start here if you want to study this
+
+Open `notebooks/eeg.ipynb` (`.venv/bin/jupyter lab notebooks/eeg.ipynb`). It is checked in
+*already executed*, so it reads like a paper with runnable cells: every section explains a
+concept (balanced accuracy, pooled out-of-fold scoring, the permutation null) and then shows it
+on this data. Section 7 adds the control this repo was missing — a subject-level label shuffle,
+null mean **0.334** over 5 permutations versus **0.632** on real labels — and says plainly that 5
+shuffles is a sanity check, not a p-value.
+
+Runtime from scratch is ~4 minutes. Re-executing is not required to read it, and the notebook
+asserts its own numbers against `outputs/*.json`, so a drifted environment fails loudly instead
+of quietly printing something new.
 
 Data is CC0; the code here is MIT.

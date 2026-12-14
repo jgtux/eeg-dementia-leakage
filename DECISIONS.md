@@ -466,6 +466,57 @@ reproduction of a documented self-correction in the field, and the per-class res
 paper reports (FTD recall 0.391 honest vs 0.913 leaky), which no literature figure here would
 have surfaced.
 
+## D21 — A study notebook, and the control that was missing
+
+Two additions after the run, both requested by "I want to read everything to study this".
+
+**`notebooks/eeg.ipynb`** — the narrative version, in the same spirit as the sibling microarray
+repo's `notebooks/ovarian.ipynb` (that repo had one and this one did not, which is why the
+asymmetry was worth fixing). It is committed **executed**, so it reads without running anything,
+and it is written to teach rather than to report: each section explains a concept (balanced vs
+plain accuracy, pooled out-of-fold scoring, balanced-accuracy intervals, the permutation null)
+and then demonstrates it on this data.
+
+Two design choices worth recording:
+
+- **It recomputes the cheap protocols live and asserts agreement with `outputs/*.json`** (tolerance
+  5e-5). Both protocols matched to 4 decimals on execution (`delta +0.0000`). A notebook that
+  merely re-prints committed numbers is a screenshot; one that checks them is an instrument, and
+  a drifted environment now fails loudly.
+- **LOSO is replayed, not recomputed, by default** (`RECOMPUTE_LOSO = False`). 88 folds is ~6
+  minutes; the flag documents the cost and how to pay it. This is a reading artifact, not a
+  substitute for `src/baseline.py`.
+
+**The control the repo was missing: a subject-level label shuffle.** Every honest number here
+was reported with an interval but without a null, so "0.632" was a number, not yet a finding.
+Shuffling the diagnosis across subjects (one label per subject, reassigned) and re-running
+`group_5fold`:
+
+| | subject-level balanced accuracy |
+|---|---|
+| real labels | **0.632** |
+| shuffled labels, 5 permutations | mean **0.334**, sd 0.072, range 0.263–0.436 |
+| chance, 3 classes | 0.333 |
+
+Recorded in `outputs/control_shuffled_labels.json`, produced by notebook §7 in ~95 s. **Five
+shuffles is a sanity check and is labelled as one everywhere it appears** — it is not a p-value,
+and the honest sentence is "far outside a 5-permutation null", not "p < 0.05". The microarray
+repo does the full 200-permutation test because 43 samples make it affordable; 88 LOSO folds do
+not.
+
+Note what the control deliberately does **not** test: the leaky protocol. Subject-level shuffling
+destroys the subject→diagnosis association the leak feeds on, so a leaky run on shuffled labels
+also collapses — leakage is invisible in a null built from noise, which is exactly why it
+survives review.
+
+**Execution note for this machine.** Two crashes (X session, then a hard reset) killed
+`jupyter nbconvert --execute` mid-run, twice, losing all outputs each time because nbconvert
+writes the notebook only at the end. The fix was a ~60-line runner using `nbclient`'s
+`execute_cell` that flushes the notebook after **every** cell, so a crash costs one cell and a
+re-run resumes at the first cell without outputs. It lives outside the repo (`~/nb_run.py`) and
+is not part of the deliverable, but the lesson generalises: **long notebook executions on an
+unstable box need checkpointing per cell, not per notebook.**
+
 ## Open items
 
 1. ~~**Full-set numbers**~~ — **done, D19.** The README now quotes 88-subject results only.
@@ -489,3 +540,6 @@ have surfaced.
    recall is 0.391 (14 of 23 wrong, mostly called AD). The interval is wide and the class is
    small, but the direction is not ambiguous: FTD is the hard comparison, and it is what a
    better feature set should be judged on.
+7. **The null is 5 permutations, not 200** (D21). Enough to show the honest protocol is not
+   finding structure in noise; not enough to quote a p-value. If this study is ever written up
+   properly, that is one of the two things to spend compute on (the other being FTD features).
