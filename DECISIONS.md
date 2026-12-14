@@ -400,38 +400,71 @@ nearly the same feature family as this repo, collapsed across channels instead o
 | AD-CN | 76.43 % | 73.14 % | 71.23 % | 73.12 % | **77.01 %** |
 | FTD-CN | 72.43 % | 70.14 % | 67.34 % | 73.12 % | 72.01 % |
 
-**Verified at abstract level (full text paywalled, not read):** Miltiadous et al., IEEE Access
-11 (2023) 71840–71858, DOI **10.1109/ACCESS.2023.3294618** — note this corrects the DOI in the
-earlier open item. Abstract: "DICE-net achieved an accuracy of **83.28 %** in the AD-CN problem
-using **Leave-One-Subject-Out** validation".
+**Verified, primary source (full text read):** Miltiadous et al., IEEE Access 11 (2023)
+71840–71858, DOI **10.1109/ACCESS.2023.3294618** — note this corrects the DOI in the earlier
+open item, and the first version of this audit only had the abstract. Tables V–VII, read from
+the author PDF:
 
-**Not verified, and now withdrawn:** the "up to ~96 %" figure this repo used to open with.
-No source was found for a ~96 % number under a subject-respecting split on ds004504, and the
-one number in the range is instructive: **our leaky pipeline produces 95.4 % AD-CN and
-96.2 % FTD-CN**. A ~96 % claim on this dataset is exactly what an epoch-level split with a
-linear model on band powers returns.
+| AD-CN, LOSO | ACC | | FTD-CN, LOSO | ACC |
+|---|---|---|---|---|
+| DICE-net | **83.28 %** | | DICE-net | **74.96 %** |
+| LightGBM | 76.28 % | | SVM+PCA | 70.93 % |
+| XGBoost | 75.53 % | | MLP | 69.98 % |
+| SVM+PCA | 73.75 % | | XGBoost | 69.22 % |
+| MLP | 73.69 % | | LightGBM | 69.13 % |
+| PCA-kNN | 72.52 % | | PCA-kNN | 67.80 % |
+
+Two details that matter more than the headline: their raw-EEG deep nets (EEGNet,
+EEGNetSSVEP, DeepConvNet, ShallowConvNet) score **41–54 % under LOSO** — the same protocol,
+worse than chance for two of the four; and their early stopping uses **6 randomly held-out
+subjects** as a validation set, which is a mild selection leak of its own (those subjects can
+appear in LOSO test folds). Neither changes the 83.28 %, but both belong in the note before
+this number is quoted at anyone.
+
+One dataset-version wrinkle: the *Data* paper cites **v1.0.2** of ds004504, while this repo
+downloads **v1.0.9**. Same 88 subjects and same participants table, but a comparison against
+a published number should say which revision it was computed on, and ours is v1.0.9.
+
+**Verified, primary source (full text read):** Miltiadous et al., *Diagnostics* 11(8):1437,
+2021, DOI 10.3390/diagnostics11081437 — the origin of the "~96 %" figure, and the correction
+to what D20's first draft said. It uses **28 of these 88 subjects** (10 AD / 10 FTD / 8 CN),
+5 s epochs, 137 features, and deliberately compares **10-fold CV against
+leave-one-patient-out** on the same data. Results, in the authors' own words: 10-fold gives
+"above 90 %" for almost every classifier, with **kNN at 96 %**; leave-one-patient-out gives
+**78.5 % (decision trees) / 77 % (random forests)** for AD-CN and 86.3 % for FTD-CN. Their
+conclusion: the k-fold numbers are inflated "by the fact that epochs of the same subject were
+both in the test set and the training set", so leave-one-patient-out is "the most trustworthy"
+of the two, and "k-fold cross validation is not the optimal method for classifying epoched
+datasets of EEG signals at this case".
+
+So the ~96 % is not unattributed folklore — it is a **measured, published epoch-level 10-fold
+result on this cohort, published alongside the subject-wise number that contradicts it, by
+the same authors, in the same paper.** D20's first draft said no source for a ~96 % could be
+found; that was wrong, and the reason it was wrong is instructive: the two papers carrying the
+dataset's own name were checked, and the number lived in a third paper that predates them.
+
+**DICE-net states the mechanism independently**, in its introduction: it criticises
+"reporting of extremely high-performance results because of biased testing due to the
+inclusion of same-subject data on training and test set by using k-fold validation on epoched
+and overlapping data". The measurement in this repo is that sentence, quantified, on the same
+data, with the same answer.
 
 **What this changes.** D2's angle was "the literature is a validation artifact". On this
-dataset, at the papers we can check, that is false: both publish LOSO numbers. The angle has
-to be restated, and the README title with it (`…literature is a validation artifact?` →
-`…accuracy is the pipeline?`):
+dataset that is too broad: every paper we can check reports LOSO, and one of them wrote a
+section about why k-fold on epochs is the wrong tool. The angle that survives is narrower and
+better supported — the number a *pipeline* produces is a choice, and the same cohort yields
+both 96 % and 78 % depending on it:
 
-> On ds004504 the published subject-respecting numbers are honest **and low** (71–77 %
-> classical, 83.28 % deep). A 190-feature logistic regression reproduces the deep model's
-> 83.28 % (83.08 %) without deep learning, and the same pipeline with epochs shuffled across
-> folds reports 95.4 %. So the inflation is not something to accuse the literature of — it is
-> something a competent person does to their own pipeline in one line, which is a better and
-> more useful finding, and it is the one the numbers support.
+> On ds004504 the subject-respecting numbers cluster at 71–78 % (classical) and 83 %
+> (deep, multi-feature), and a 190-feature logistic regression reaches the top of that range
+> (83.08 %) with no deep learning. The epoch-level numbers — 90 %+, kNN 96 % in 2021, 95.4 %
+> here — are reproducible on demand by shuffling epochs across folds. The literature is not
+the problem; the default `cross_val_score` is.
 
-Two honest losses to record: the project loses its "gotcha" framing, and it gains a real
-baseline result. What survives untouched is the 3-class measurement, where the leaky/honest
-gap (+0.345) has no published counterpart to compare to, and the FTD result (0.391 recall
-honest vs 0.913 leaky), which no paper in this group reports per class.
-
-Method note for the next audit: the DICE-net figure came from its abstract, quoted verbatim,
-not from tables. If a comparison table is ever published with that 83.28 % in it, read the
-tables first — abstracts round, and this one is doing so in a paper whose full text is behind
-a paywall.
+What this session actually lost: the "gotcha", again. What it gained: an independent
+reproduction of a documented self-correction in the field, and the per-class result neither
+paper reports (FTD recall 0.391 honest vs 0.913 leaky), which no literature figure here would
+have surfaced.
 
 ## Open items
 
@@ -440,10 +473,12 @@ a paywall.
    probability margin behind it (`figures/fig-class-recall.png`), and a descriptive AD−CN
    topography (`figures/fig-topography.png`). The first draft of the recall figure was titled
    "the leak is confidence" and the data refused it — see D19.
-3. ~~**The 96 % citations are snippet-only.**~~ — **resolved, D20, and the claim was wrong.**
-   The DICE-net paper reports **83.28 % AD-CN under leave-one-subject-out**, not 96 %, and the
-   dataset paper's own LOSO benchmark is 71.23–77.01 % (AD-CN). No source for a LOSO ~96 % was
-   found. The premise of this project narrows accordingly — see D20.
+3. ~~**The 96 % citations are snippet-only.**~~ — **resolved, D20, and the first reading was
+   wrong in a useful way.** No source exists for a ~96 % number under a *subject-respecting*
+   split on ds004504, and DICE-net reports 83.28 % AD-CN under LOSO, not 96 %. But the ~96 %
+   is not folklore either: it is Miltiadous et al. 2021 (*Diagnostics* 11(8):1437), **10-fold
+   CV over epochs on 28 of these 88 subjects**, whose own leave-one-patient-out numbers in the
+   same paper are 77–78.5 %. The premise narrows to "the pipeline decides the number" — see D20.
 4. ~~**Dataset paper's 71–77 %** is quoted second-hand~~ — **verified.** *Data* 2023, 8(6):95,
    Tables 2 and 3, read from the full text: AD-CN LOSO 71.23–77.01 %, FTD-CN LOSO
    67.34–73.12 %. The measured numbers here (83.08 % and 73.08 % plain accuracy, subject

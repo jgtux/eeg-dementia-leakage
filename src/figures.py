@@ -42,6 +42,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.lines as mlines  # noqa: E402
 import mne  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -86,10 +87,11 @@ def fig_class_recall(task: str) -> Path:
         handles.append(bars)
         ax.bar_label(bars, fmt="%.2f", fontsize=7.5, padding=1.5, color="0.25")
     ax.axhline(1.0 / len(labels), color="0.4", ls=":", lw=1.2)
-    ax.annotate(f"chance {1.0 / len(labels):.2f}", xy=(0.99, 1.0 / len(labels)),
-                xycoords=("axes fraction", "data"), va="bottom", ha="right",
-                fontsize=8, color="0.25",
-                bbox=dict(boxstyle="square,pad=0.15", fc="white", ec="none"))
+    # The chance line is labelled in the figure legend, not on the axes: every bar
+    # covers y=1/n_classes by construction, so any annotation at that height lands
+    # on a bar and either disappears or looks like part of it.
+    chance_handle = mlines.Line2D([], [], color="0.4", ls=":", lw=1.2,
+                                  label=f"chance ({1.0 / len(labels):.2f})")
     ax.set_xticks(x, labels)
     ax.set_ylim(0, 1.12)
     ax.set_ylabel("fraction of the class called correctly", fontsize=9)
@@ -127,8 +129,9 @@ def fig_class_recall(task: str) -> Path:
                  "only the split changes", fontsize=10)
     # One legend for the figure, below both panels: inside panel (a) it collided
     # with the title and overflowed the axes at any font size worth reading.
-    fig.legend(handles, [PROTOCOL_LABELS[p] for p in protocols], loc="outside lower center",
-               ncols=3, frameon=False, fontsize=8.5)
+    fig.legend(handles + [chance_handle], [PROTOCOL_LABELS[p] for p in protocols]
+               + [chance_handle.get_label()],
+               loc="outside lower center", ncols=4, frameon=False, fontsize=8.5)
     out = FIG / f"fig-class-recall{'' if task == '3class' else '-' + task}.png"
     fig.savefig(out, dpi=160)
     plt.close(fig)

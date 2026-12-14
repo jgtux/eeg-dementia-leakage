@@ -18,26 +18,39 @@ ignore the fact that one patient contributes hundreds of epochs:
 to +0.238 — full tables in [Results](#results).)*
 
 That gap is the point — and the honest number is not a weak one. Subject-level plain accuracy,
-which is the metric the literature quotes:
+the metric the literature quotes:
 
 | AD vs CN, subject level | accuracy |
 |---|---|
-| dataset paper, best of 5 classical ML on 5 band powers (LOSO) | 71.23 – 77.01 % |
+| dataset paper, 5 classical ML on 5 band powers (LOSO) | 71.23 – 77.01 % |
+| 2021 study on 28 of these subjects (leave-one-patient-out) | 77.0 – 78.5 % |
 | DICE-net, convolution-transformer on spectrograms (LOSO) | 83.28 % |
 | **this repo, logistic regression on 190 band powers (LOSO)** | **83.08 %** [bal. 0.831] |
-| this repo, same model, epoch-level split (leaky) | 95.38 % |
+| same pipeline, epoch-level split (leaky) | 95.38 % |
+| 2021 study, same 28 subjects, **10-fold over epochs** | 90 %+ (kNN 96 %) |
 
-FTD vs CN: dataset paper 67.34 – 73.12 %, this repo **73.08 %** LOSO, 96.15 % leaky.
+FTD vs CN, same ordering: dataset paper 67.34 – 73.12 %, DICE-net **74.96 %**, this repo
+**73.08 %** LOSO, 96.15 % leaky.
 
-So the 190-feature linear baseline lands at the top of the published range for this dataset —
-tied with a deep model's subject-respecting result, and above the dataset paper's own
-benchmark — while the *same* pipeline under an epoch-level split reports 95.4 %, which is in
-the neighbourhood of the "~96 %" figures that get quoted. Verified sources and confidence
-labels for each of those literature numbers are in `DECISIONS.md` (D20): the dataset paper's
-tables were read in full, the DICE-net figure is from its abstract, everything else is
-unattributed. Note what this does **not** say: the papers on this dataset that we could check
-use leave-one-subject-out. The mis-measurement to worry about is not a conspiracy in the
-literature, it is the pipeline you write yourself when you shuffle epochs.
+Two things follow. First, the 190-feature linear baseline lands at the top of the published
+range — a dead heat with a convolution-transformer (83.08 vs 83.28), and above the dataset
+paper's own benchmark. Second, **the leaky protocol reproduces the epoch-level literature
+exactly**: 95.4 % here, 90 %+ and up to 96 % for kNN in the 2021 study on the same cohort.
+
+That 2021 paper is the origin of the "~96 %" figure, and it is worth reading for how the
+field talks about itself: it compares 10-fold against leave-one-patient-out on the same
+data, finds k-fold "above 90 %" for almost every classifier, and concludes the k-fold
+numbers are inflated *because epochs of the same subject sit in train and test*, calling
+leave-one-patient-out "the most trustworthy" of the two. DICE-net then reports LOSO, and
+explicitly cites "biased testing due to the inclusion of same-subject data ... by using
+k-fold validation on epoched and overlapping data" as the failure mode it is avoiding. Both
+papers we can check are honest at subject level; the inflated number is a design, not a
+plot. Sources and confidence labels: `DECISIONS.md` D20.
+
+One number worth keeping in view: DICE-net also ran raw-EEG deep nets (EEGNet, DeepConvNet,
+ShallowConvNet) under LOSO and got **41–54 %** — worse than chance for some. Subject-wise,
+this task is hard, and the 83 % is a multi-feature result, not something a black box finds
+for free.
 
 ---
 
