@@ -382,4 +382,4 @@ Runtime from scratch is ~4 minutes. Re-executing is not required to read it, and
 asserts its own numbers against `outputs/*.json`, so a drifted environment fails loudly instead
 of quietly printing something new.
 
-Data is CC0; the code here is MIT.
+The dataset is CC0; the code, notebooks and text here are CC BY 4.0 (`LICENSE`).
